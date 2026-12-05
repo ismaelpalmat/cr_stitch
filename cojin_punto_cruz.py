@@ -408,11 +408,18 @@ def obtener_grupo():
     return ng
 
 
+def tamano_puntada_mm(ancho_cm, alto_cm, margen_cm, w, h):
+    """Tamaño de la puntada en milímetros: la más grande que cabe dejando el margen."""
+    return 10 * max(min((ancho_cm - 2 * margen_cm) / w, (alto_cm - 2 * margen_cm) / h), 0.05)
+
+
 def crear_cojin(context):
     ajustes = context.scene.cojin_punto_cruz
     imagen = ajustes.imagen
     if imagen is None or imagen.size[0] == 0 or imagen.size[1] == 0:
         raise ValueError("Elige primero la imagen del patrón")
+    if imagen.packed_file is None:
+        imagen.pack()
     grupo = obtener_grupo()
     ob = bpy.data.objects.new(OBJETO, bpy.data.meshes.new(OBJETO))
     ob.location = context.scene.cursor.location
@@ -476,7 +483,24 @@ class COJIN_PT_panel(Panel):
     bl_label = "Cojín punto cruz"
 
     def draw(self, context):
-        pass
+        ajustes = context.scene.cojin_punto_cruz
+        columna = self.layout.column(align=True)
+        columna.prop(ajustes, "ancho")
+        columna.prop(ajustes, "alto")
+        columna.prop(ajustes, "grosor")
+        columna.prop(ajustes, "margen")
+        self.layout.prop(ajustes, "imagen")
+        self.layout.prop(ajustes, "color_aida")
+        self.layout.prop(ajustes, "color_funda")
+        self.layout.prop(ajustes, "ignorar_fondo")
+        if ajustes.ignorar_fondo:
+            self.layout.prop(ajustes, "color_fondo")
+        imagen = ajustes.imagen
+        if imagen is not None and imagen.size[0] > 0 and imagen.size[1] > 0:
+            mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, ajustes.margen, imagen.size[0], imagen.size[1])
+            mm = f"{mm:.1f}".replace(".", ",")
+            self.layout.label(text=f"Puntada: {mm} mm (patrón de {imagen.size[0]} × {imagen.size[1]})")
+        self.layout.operator("cojin.crear", icon='ADD')
 
 
 CLASES = (CojinAjustes, COJIN_OT_crear, COJIN_PT_panel)

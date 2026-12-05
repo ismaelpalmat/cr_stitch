@@ -124,12 +124,30 @@ def comprobar():
     ajustes.ancho, ajustes.alto = ANCHO * 100, ALTO * 100
     ajustes.grosor, ajustes.margen = GROSOR * 100, MARGEN * 100
 
+    objetos = len(bpy.data.objects)
+    ajustes.imagen = None
+    # Un operador que reporta ERROR lanza RuntimeError al llamarlo desde Python.
+    try:
+        resultado = bpy.ops.cojin.crear()
+    except RuntimeError as e:
+        resultado = {'CANCELLED'} if "patrón" in str(e) else None
+    assert resultado == {'CANCELLED'}, resultado
+    assert len(bpy.data.objects) == objetos, "se creó un cojín sin patrón"
+    assert abs(cp.tamano_puntada_mm(45, 45, 1.5, 200, 150) - 2.1) < 0.01
+
     w, h = 200, 150
     pixeles = patron_prueba(w, h)
     ob = crear(ajustes, pixeles, w, h, "patron_prueba.png")
     assert ob is not None and ob.name == cp.OBJETO, ob
     mod = ob.modifiers[0]
     assert mod.type == 'NODES', mod.type
+    for nombre, valor in {"Ancho": ANCHO, "Alto": ALTO, "Grosor": GROSOR, "Margen": MARGEN,
+                          "Puntadas ancho": w, "Puntadas alto": h}.items():
+        assert abs(entrada(mod, nombre).value - valor) < 1e-6, nombre
+    assert entrada(mod, "Patrón").value == ajustes.imagen
+    assert tuple(entrada(mod, "Color Aida").value) == tuple(ajustes.color_aida)
+    assert tuple(entrada(mod, "Color funda").value) == tuple(ajustes.color_funda)
+    assert ajustes.imagen.packed_file is not None, "la imagen del patrón no está empaquetada"
 
     me = malla_evaluada(ob)
     assert sin_nan(me), "hay vértices con NaN"
