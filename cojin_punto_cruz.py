@@ -48,6 +48,36 @@ def _m(arbol, op, a, b=None, c=None):
     return n.outputs[0]
 
 
+def _bool(arbol, op, a, b=None):
+    n = arbol.nodes.new("FunctionNodeBooleanMath")
+    n.operation = op
+    arbol.links.new(a, n.inputs[0])
+    if b is not None:
+        arbol.links.new(b, n.inputs[1])
+    return n.outputs[0]
+
+
+def _cmp(arbol, op, a, b):
+    n = arbol.nodes.new("FunctionNodeCompare")
+    n.data_type = 'FLOAT'
+    n.operation = op
+    for socket, x in ((_valor(n.inputs, "A"), a), (_valor(n.inputs, "B"), b)):
+        if isinstance(x, (int, float)):
+            socket.default_value = x
+        else:
+            arbol.links.new(x, socket)
+    return n.outputs[0]
+
+
+def _azar(arbol, minimo, maximo, semilla):
+    n = arbol.nodes.new("FunctionNodeRandomValue")
+    n.data_type = 'FLOAT'
+    _valor(n.inputs, "Min").default_value = minimo
+    _valor(n.inputs, "Max").default_value = maximo
+    arbol.links.new(semilla, n.inputs["Seed"])
+    return _valor(n.outputs, "Value")
+
+
 def _atributo(arbol, geo, dominio, tipo, nombre, valor):
     n = arbol.nodes.new("GeometryNodeStoreNamedAttribute")
     n.domain = dominio
@@ -136,7 +166,61 @@ def _nodos_funda(arbol):
 
 
 def _nodos_hilo(arbol):
-    _base_material(arbol)
+    bsdf = _base_material(arbol)
+    bsdf.inputs["Roughness"].default_value = 0.65
+    bsdf.inputs["Sheen Weight"].default_value = 0.4
+    escala = arbol.nodes.new("ShaderNodeVectorMath")
+    escala.operation = 'SCALE'
+    arbol.links.new(_atributo_material(arbol, ATTR_HILO, 'INSTANCER').outputs["Color"], escala.inputs[0])
+    azar = arbol.nodes.new("ShaderNodeObjectInfo").outputs["Random"]
+    arbol.links.new(_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)), escala.inputs["Scale"])
+    arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
+
+
+def _pata(arbol, inicio, fin, pico, hundimiento):
+    """Pata de hilo de `inicio` a `fin`: sube hasta `pico` en el centro y se hunde en los extremos."""
+    linea = arbol.nodes.new("GeometryNodeCurvePrimitiveLine")
+    linea.inputs["Start"].default_value = inicio
+    linea.inputs["End"].default_value = fin
+    remuestreo = arbol.nodes.new("GeometryNodeResampleCurve")
+    remuestreo.inputs["Mode"].default_value = 'Count'
+    remuestreo.inputs["Count"].default_value = 7
+    arbol.links.new(linea.outputs["Curve"], remuestreo.inputs["Curve"])
+    t = arbol.nodes.new("GeometryNodeSplineParameter").outputs["Factor"]
+    centrado = _m(arbol, 'SUBTRACT', _m(arbol, 'MULTIPLY', t, 2.0), 1.0)
+    arco = _m(arbol, 'MULTIPLY_ADD', _m(arbol, 'MULTIPLY', centrado, centrado), -hundimiento, pico)
+    curva = _atributo(arbol, remuestreo.outputs["Curve"], 'POINT', 'FLOAT', "z_arco", arco)
+    perfil = arbol.nodes.new("GeometryNodeCurvePrimitiveCircle")
+    perfil.inputs["Resolution"].default_value = 8
+    perfil.inputs["Radius"].default_value = 0.2
+    tubo = arbol.nodes.new("GeometryNodeCurveToMesh")
+    tubo.inputs["Fill Caps"].default_value = True
+    arbol.links.new(curva, tubo.inputs["Curve"])
+    arbol.links.new(perfil.outputs["Curve"], tubo.inputs["Profile Curve"])
+    aplastar = arbol.nodes.new("GeometryNodeTransform")
+    aplastar.inputs["Scale"].default_value = (1.0, 1.0, 0.6)
+    arbol.links.new(tubo.outputs["Mesh"], aplastar.inputs["Geometry"])
+    z = arbol.nodes.new("GeometryNodeInputNamedAttribute")
+    z.data_type = 'FLOAT'
+    z.inputs["Name"].default_value = "z_arco"
+    offset = arbol.nodes.new("ShaderNodeCombineXYZ")
+    arbol.links.new(z.outputs["Attribute"], offset.inputs["Z"])
+    desplazar = arbol.nodes.new("GeometryNodeSetPosition")
+    arbol.links.new(aplastar.outputs[0], desplazar.inputs["Geometry"])
+    arbol.links.new(offset.outputs[0], desplazar.inputs["Offset"])
+    return desplazar.outputs[0]
+
+
+def _cruz(arbol, mat):
+    """Cruz de dos patas en unidades de celda: la de abajo "/", la de arriba "\"."""
+    union = arbol.nodes.new("GeometryNodeJoinGeometry")
+    arbol.links.new(_pata(arbol, (-0.5, -0.5, 0.0), (0.5, 0.5, 0.0), 0.10, 0.16), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.5, 0.5, 0.0), (0.5, -0.5, 0.0), 0.30, 0.34), union.inputs[0])
+    suave = arbol.nodes.new("GeometryNodeSetShadeSmooth")
+    suave.domain = 'FACE'
+    suave.inputs["Shade Smooth"].default_value = True
+    arbol.links.new(union.outputs[0], suave.inputs["Mesh"])
+    return _set_material(arbol, suave.outputs[0], mat)
 
 
 def obtener_materiales():
@@ -227,6 +311,62 @@ def obtener_grupo():
     frente = _atributo(ng, frente, 'FACE', 'FLOAT_VECTOR', ATTR_NORMAL, n.new("GeometryNodeInputNormal").outputs["Normal"])
     frente = _set_material(ng, frente, mats["aida"])
 
+    puntos = n.new("GeometryNodeMeshToPoints")
+    puntos.mode = 'FACES'
+    l.new(frente, puntos.inputs["Mesh"])
+    sep_p = n.new("ShaderNodeSeparateXYZ")
+    l.new(n.new("GeometryNodeInputPosition").outputs[0], sep_p.inputs[0])
+    u = _m(ng, 'ADD', _m(ng, 'DIVIDE', sep_p.outputs["X"], kx), _m(ng, 'MULTIPLY', W, 0.5))
+    v = _m(ng, 'ADD', _m(ng, 'DIVIDE', sep_p.outputs["Y"], ky), _m(ng, 'MULTIPLY', H, 0.5))
+    coord = n.new("ShaderNodeCombineXYZ")
+    l.new(_m(ng, 'DIVIDE', u, W), coord.inputs["X"])
+    l.new(_m(ng, 'DIVIDE', v, H), coord.inputs["Y"])
+    imagen = n.new("GeometryNodeImageTexture")
+    imagen.interpolation = 'Closest'
+    imagen.extension = 'CLIP'
+    l.new(e["Patrón"], imagen.inputs["Image"])
+    l.new(coord.outputs[0], imagen.inputs["Vector"])
+    puntos = _atributo(ng, puntos.outputs["Points"], 'POINT', 'FLOAT_COLOR', ATTR_HILO, imagen.outputs["Color"])
+
+    distancia = n.new("ShaderNodeVectorMath")
+    distancia.operation = 'DISTANCE'
+    l.new(imagen.outputs["Color"], distancia.inputs[0])
+    l.new(e["Color de fondo"], distancia.inputs[1])
+    es_fondo = _bool(ng, 'AND', e["Ignorar fondo"], _cmp(ng, 'LESS_THAN', distancia.outputs["Value"], 0.05))
+    seleccion = _bool(ng, 'AND', _cmp(ng, 'GREATER_EQUAL', u, 0.0), _cmp(ng, 'LESS_EQUAL', u, W))
+    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_EQUAL', v, 0.0))
+    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'LESS_EQUAL', v, H))
+    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_THAN', imagen.outputs["Alpha"], 0.5))
+    seleccion = _bool(ng, 'AND', seleccion, _bool(ng, 'NOT', es_fondo))
+
+    normal = n.new("GeometryNodeInputNamedAttribute")
+    normal.data_type = 'FLOAT_VECTOR'
+    normal.inputs["Name"].default_value = ATTR_NORMAL
+    alinear = n.new("FunctionNodeAlignRotationToVector")
+    alinear.axis = 'Z'
+    l.new(normal.outputs["Attribute"], alinear.inputs["Vector"])
+    eje = n.new("FunctionNodeAxisAngleToRotation")
+    eje.inputs["Axis"].default_value = (0.0, 0.0, 1.0)
+    l.new(_azar(ng, -0.09, 0.09, e["Semilla"]), eje.inputs["Angle"])
+    rotar = n.new("FunctionNodeRotateRotation")
+    rotar.rotation_space = 'LOCAL'
+    l.new(alinear.outputs[0], rotar.inputs["Rotation"])
+    l.new(eje.outputs[0], rotar.inputs["Rotate By"])
+    celda = n.new("ShaderNodeCombineXYZ")
+    l.new(kx, celda.inputs["X"])
+    l.new(ky, celda.inputs["Y"])
+    l.new(_m(ng, 'MULTIPLY', _m(ng, 'ADD', kx, ky), 0.5), celda.inputs["Z"])
+    escala = n.new("ShaderNodeVectorMath")
+    escala.operation = 'SCALE'
+    l.new(celda.outputs[0], escala.inputs[0])
+    l.new(_azar(ng, 0.95, 1.05, _m(ng, 'ADD', e["Semilla"], 1.0)), escala.inputs["Scale"])
+    puntadas = n.new("GeometryNodeInstanceOnPoints")
+    l.new(puntos, puntadas.inputs["Points"])
+    l.new(seleccion, puntadas.inputs["Selection"])
+    l.new(_cruz(ng, mats["hilo"]), puntadas.inputs["Instance"])
+    l.new(rotar.outputs[0], puntadas.inputs["Rotation"])
+    l.new(escala.outputs[0], puntadas.inputs["Scale"])
+
     espejo = n.new("GeometryNodeTransform")
     espejo.inputs["Scale"].default_value = (1.0, 1.0, -1.0)
     l.new(setp.outputs[0], espejo.inputs["Geometry"])
@@ -258,8 +398,11 @@ def obtener_grupo():
 
     euler = n.new("FunctionNodeEulerToRotation")
     euler.inputs["Euler"].default_value = (math.pi / 2, 0.0, 0.0)
+    todo = n.new("GeometryNodeJoinGeometry")
+    l.new(aristas.outputs[0], todo.inputs[0])
+    l.new(puntadas.outputs[0], todo.inputs[0])
     girar = n.new("GeometryNodeTransform")
-    l.new(aristas.outputs[0], girar.inputs["Geometry"])
+    l.new(todo.outputs[0], girar.inputs["Geometry"])
     l.new(euler.outputs[0], girar.inputs["Rotation"])
     l.new(girar.outputs[0], salida.inputs[0])
     return ng

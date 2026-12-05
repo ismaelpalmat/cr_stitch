@@ -8,6 +8,7 @@ import os
 import sys
 
 import bpy
+from mathutils import Vector, kdtree
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if RAIZ not in sys.path:
@@ -18,6 +19,8 @@ import cojin_punto_cruz as cp
 TEAL = (0.10, 0.42, 0.45)
 MOSTAZA = (0.80, 0.55, 0.10)
 AZUL = (0.05, 0.20, 0.30)
+
+ANCHO, ALTO, GROSOR, MARGEN = 0.45, 0.45, 0.12, 0.015
 
 
 def patron_prueba(w, h):
@@ -37,9 +40,18 @@ def patron_prueba(w, h):
     return pixeles
 
 
+def patron_fondo():
+    """20 × 20 con fondo blanco opaco y un cuadro central de 6 × 6 en teal."""
+    pixeles = [(i, j, 1.0, 1.0, 1.0) for j in range(20) for i in range(20)]
+    for j in range(7, 13):
+        for i in range(7, 13):
+            pixeles[j * 20 + i] = (i, j, *TEAL)
+    return pixeles
+
+
 def guardar_patron(pixeles, w, h, ruta):
-    """Guarda el patrón como PNG con transparencia y lo devuelve cargado desde disco."""
-    img = bpy.data.images.new("patron_prueba", w, h, alpha=True)
+    """Guarda el patrón como PNG y lo devuelve cargado desde disco."""
+    img = bpy.data.images.new("patron", w, h, alpha=True)
     datos = [0.0] * (w * h * 4)
     for i, j, r, g, b in pixeles:
         k = (j * w + i) * 4
@@ -65,25 +77,56 @@ def malla_evaluada(ob):
     return ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
 
 
+def instancias(ob):
+    """Posiciones de las instancias del cojín y materiales de sus mallas."""
+    bpy.context.view_layer.update()
+    posiciones, materiales = [], set()
+    for inst in bpy.context.evaluated_depsgraph_get().object_instances:
+        if inst.is_instance and inst.parent.original == ob:
+            posiciones.append(inst.matrix_world.translation.copy())
+            materiales.update(m.name for m in inst.object.data.materials if m)
+    return posiciones, materiales
+
+
 def sin_nan(me):
     return all(math.isfinite(c) for v in me.vertices for c in v.co)
+
+
+def panza(t):
+    return max(1 - abs(t) ** 3, 0.0) ** (1 / 3)
+
+
+def posiciones_esperadas(pixeles, w, h):
+    """Posición de la cruz de cada píxel opaco, con las mismas fórmulas del add-on."""
+    s = max(min((ANCHO - 2 * MARGEN) / w, (ALTO - 2 * MARGEN) / h), 0.0005)
+    mx = round((ANCHO / s - w) / 2)
+    my = round((ALTO / s - h) / 2)
+    kx = ANCHO / (w + 2 * mx)
+    ky = ALTO / (h + 2 * my)
+    esperadas = []
+    for i, j, *_ in pixeles:
+        x = (i + 0.5 - w / 2) * kx
+        z = (j + 0.5 - h / 2) * ky
+        esperadas.append(Vector((x, -(GROSOR / 2) * panza(x / (ANCHO / 2)) * panza(z / (ALTO / 2)), z)))
+    return esperadas
+
+
+def crear(ajustes, pixeles, w, h, nombre):
+    ruta = os.path.join(RAIZ, "pruebas", nombre)
+    ajustes.imagen = guardar_patron(pixeles, w, h, ruta)
+    assert bpy.ops.cojin.crear() == {'FINISHED'}
+    return bpy.context.view_layer.objects.active
 
 
 def comprobar():
     cp.register()
     ajustes = bpy.context.scene.cojin_punto_cruz
+    ajustes.ancho, ajustes.alto = ANCHO * 100, ALTO * 100
+    ajustes.grosor, ajustes.margen = GROSOR * 100, MARGEN * 100
+
     w, h = 200, 150
     pixeles = patron_prueba(w, h)
-    ruta = os.path.join(RAIZ, "pruebas", "patron_prueba.png")
-    ajustes.ancho = 45.0
-    ajustes.alto = 45.0
-    ajustes.grosor = 12.0
-    ajustes.margen = 1.5
-    ajustes.imagen = guardar_patron(pixeles, w, h, ruta)
-    resultado = bpy.ops.cojin.crear()
-    assert resultado == {'FINISHED'}, resultado
-
-    ob = bpy.context.view_layer.objects.active
+    ob = crear(ajustes, pixeles, w, h, "patron_prueba.png")
     assert ob is not None and ob.name == cp.OBJETO, ob
     mod = ob.modifiers[0]
     assert mod.type == 'NODES', mod.type
@@ -93,9 +136,9 @@ def comprobar():
     xs = [v.co.x for v in me.vertices]
     ys = [v.co.y for v in me.vertices]
     zs = [v.co.z for v in me.vertices]
-    assert abs((max(xs) - min(xs)) - 0.45) < 0.001, (min(xs), max(xs))
-    assert abs((max(ys) - min(ys)) - 0.12) < 0.001, (min(ys), max(ys))
-    assert abs((max(zs) - min(zs)) - 0.45) < 0.001, (min(zs), max(zs))
+    assert abs((max(xs) - min(xs)) - ANCHO) < 0.001, (min(xs), max(xs))
+    assert abs((max(ys) - min(ys)) - GROSOR) < 0.001, (min(ys), max(ys))
+    assert abs((max(zs) - min(zs)) - ALTO) < 0.001, (min(zs), max(zs))
     for v in me.vertices:
         if abs(v.co.x) > 0.2249 or abs(v.co.z) > 0.2249:
             assert abs(v.co.y) < 1e-5, tuple(v.co)
@@ -108,6 +151,29 @@ def comprobar():
     entrada(mod, "Ancho").value = 0.10
     entrada(mod, "Margen").value = 0.50
     assert sin_nan(malla_evaluada(ob)), "hay NaN con el margen mayor que el cojín"
+    entrada(mod, "Ancho").value = ANCHO
+    entrada(mod, "Margen").value = MARGEN
+
+    posiciones, materiales = instancias(ob)
+    assert len(posiciones) == len(pixeles), (len(posiciones), len(pixeles))
+    assert materiales == {"Hilo punto cruz"}, materiales
+    esperadas = posiciones_esperadas(pixeles, w, h)
+    arbol = kdtree.KDTree(len(esperadas))
+    for indice, p in enumerate(esperadas):
+        arbol.insert(p, indice)
+    arbol.balance()
+    for p in posiciones:
+        _, _, distancia = arbol.find(p)
+        assert distancia < 0.0005, (tuple(p), distancia)
+
+    fondo = patron_fondo()
+    ajustes.ignorar_fondo = False
+    ob = crear(ajustes, fondo, 20, 20, "patron_fondo.png")
+    assert len(instancias(ob)[0]) == 400
+    ajustes.ignorar_fondo = True
+    ajustes.color_fondo = (1.0, 1.0, 1.0, 1.0)
+    ob = crear(ajustes, fondo, 20, 20, "patron_fondo.png")
+    assert len(instancias(ob)[0]) == 36
     print("OK")
 
 
