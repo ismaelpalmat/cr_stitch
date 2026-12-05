@@ -17,7 +17,7 @@
 - Las puntadas son instancias; nunca se realiza la geometría.
 - Unidades: metros dentro del modificador; centímetros en el panel.
 - Los colores se guardan en lineal. Hueso = (0.85, 0.77, 0.60, 1.0).
-- No hay repositorio git: no hay pasos de commit. Cada tarea deja el add-on en un estado que funciona.
+- Repositorio git: `cojin_punto_cruz`, rama `main`, remoto `origin` = https://github.com/ismaelpalmat/cr_stitch.git. Cada tarea termina con un commit.
 
 ### API de Blender 5.3 comprobada
 
@@ -138,6 +138,10 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
   Mismo comando del paso 2. Se espera: `OK` y código de salida 0.
 
+- [ ] **Paso 5: Commit**
+
+  `git add -A; git commit -m "feat: cojín sin bordar (geometría, telas y operador)"`
+
 ---
 
 ### Tarea 2: Puntadas
@@ -185,6 +189,10 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
   Mismo comando. Se espera: `OK`.
 
+- [ ] **Paso 5: Commit**
+
+  `git add -A; git commit -m "feat: puntadas de punto cruz"`
+
 ---
 
 ### Tarea 3: Panel, validación y empaquetado de la imagen
@@ -220,6 +228,10 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
   Mismo comando. Se espera: `OK`.
 
+- [ ] **Paso 5: Commit**
+
+  `git add -A; git commit -m "feat: panel, validación y empaquetado del patrón"`
+
 ---
 
 ### Tarea 4: Verificación visual, prueba de carga y LEEME
@@ -254,6 +266,10 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
   Mismo comando de siempre. Se espera: `OK`.
 
-- [ ] **Paso 6: Entregar al usuario**
+- [ ] **Paso 6: Commit**
+
+  `git add -A; git commit -m "docs: LEEME y verificación visual"`
+
+- [ ] **Paso 7: Entregar al usuario**
 
   Darle la ruta del add-on y pedirle que lo instale en su Blender y cree un cojín desde el panel, porque la interfaz no se puede probar en segundo plano.

@@ -17,7 +17,7 @@ Un add-on de Blender 5.3 con un panel que genera cojines bordados en punto cruz,
 
 - Windows con PowerShell. Blender 5.3.0 instalado por Steam: `C:\Program Files (x86)\Steam\steamapps\common\Blender\blender.exe`.
 - Los scripts en segundo plano se ejecutan con `-b --factory-startup --python-exit-code 1 --python <script>`. La instalación tiene una extensión (ucupaint) que interfiere sin ese indicador.
-- La carpeta no es un repositorio git.
+- Repositorio git: rama `main`, remoto `origin` = https://github.com/ismaelpalmat/cr_stitch.git (público). El primer commit tiene el diseño, el plan, la descripción y la foto de referencia.
 
 ## Archivos
 
