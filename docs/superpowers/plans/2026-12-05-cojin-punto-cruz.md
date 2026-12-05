@@ -40,7 +40,7 @@
 
 ---
 
-### Tarea 1: Cojín sin bordar (geometría, telas y operador mínimo)
+### Task 1: Cojín sin bordar (geometría, telas y operador mínimo)
 
 **Archivos:**
 - Crear: `cojin_punto_cruz.py`
@@ -144,7 +144,7 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
 ---
 
-### Tarea 2: Puntadas
+### Task 2: Puntadas
 
 **Archivos:**
 - Modificar: `cojin_punto_cruz.py`
@@ -195,7 +195,7 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
 ---
 
-### Tarea 3: Panel, validación y empaquetado de la imagen
+### Task 3: Panel, validación y empaquetado de la imagen
 
 **Archivos:**
 - Modificar: `cojin_punto_cruz.py`
@@ -234,7 +234,7 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
 ---
 
-### Tarea 4: Verificación visual, prueba de carga y LEEME
+### Task 4: Verificación visual, prueba de carga y LEEME
 
 **Archivos:**
 - Crear: `pruebas/render_prueba.py`
