@@ -78,6 +78,28 @@ def _azar(arbol, minimo, maximo, semilla):
     return _valor(n.outputs, "Value")
 
 
+def _interruptor(arbol, condicion, falso, verdadero):
+    n = arbol.nodes.new("GeometryNodeSwitch")
+    n.input_type = 'FLOAT'
+    arbol.links.new(condicion, n.inputs["Switch"])
+    arbol.links.new(falso, _valor(n.inputs, "False"))
+    arbol.links.new(verdadero, _valor(n.inputs, "True"))
+    return _valor(n.outputs, "Output")
+
+
+def _srgb_a_lineal(arbol, color):
+    """El nodo Image Texture devuelve el color tal cual está en la imagen (sRGB); lo pasa a lineal."""
+    sep = arbol.nodes.new("FunctionNodeSeparateColor")
+    arbol.links.new(color, sep.inputs[0])
+    comb = arbol.nodes.new("FunctionNodeCombineColor")
+    for canal in ("Red", "Green", "Blue"):
+        c = sep.outputs[canal]
+        alto = _m(arbol, 'POWER', _m(arbol, 'MULTIPLY_ADD', c, 1 / 1.055, 0.055 / 1.055), 2.4)
+        bajo = _m(arbol, 'MULTIPLY', c, 1 / 12.92)
+        arbol.links.new(_interruptor(arbol, _cmp(arbol, 'GREATER_THAN', c, 0.04045), bajo, alto), comb.inputs[canal])
+    return comb.outputs[0]
+
+
 def _atributo(arbol, geo, dominio, tipo, nombre, valor):
     n = arbol.nodes.new("GeometryNodeStoreNamedAttribute")
     n.domain = dominio
@@ -168,13 +190,15 @@ def _nodos_funda(arbol):
 def _nodos_hilo(arbol):
     bsdf = _base_material(arbol)
     bsdf.inputs["Roughness"].default_value = 0.65
-    bsdf.inputs["Sheen Weight"].default_value = 0.4
+    bsdf.inputs["Sheen Weight"].default_value = 0.15
     escala = arbol.nodes.new("ShaderNodeVectorMath")
     escala.operation = 'SCALE'
-    arbol.links.new(_atributo_material(arbol, ATTR_HILO, 'INSTANCER').outputs["Color"], escala.inputs[0])
+    color = _atributo_material(arbol, ATTR_HILO, 'INSTANCER').outputs["Color"]
     azar = arbol.nodes.new("ShaderNodeObjectInfo").outputs["Random"]
+    arbol.links.new(color, escala.inputs[0])
     arbol.links.new(_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)), escala.inputs["Scale"])
     arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
+    arbol.links.new(color, bsdf.inputs["Sheen Tint"])
 
 
 def _pata(arbol, inicio, fin, pico, hundimiento):
@@ -188,11 +212,11 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
     arbol.links.new(linea.outputs["Curve"], remuestreo.inputs["Curve"])
     t = arbol.nodes.new("GeometryNodeSplineParameter").outputs["Factor"]
     centrado = _m(arbol, 'SUBTRACT', _m(arbol, 'MULTIPLY', t, 2.0), 1.0)
-    arco = _m(arbol, 'MULTIPLY_ADD', _m(arbol, 'MULTIPLY', centrado, centrado), -hundimiento, pico)
+    arco = _m(arbol, 'MULTIPLY_ADD', _m(arbol, 'POWER', _m(arbol, 'ABSOLUTE', centrado), 4.0), -hundimiento, pico)
     curva = _atributo(arbol, remuestreo.outputs["Curve"], 'POINT', 'FLOAT', "z_arco", arco)
     perfil = arbol.nodes.new("GeometryNodeCurvePrimitiveCircle")
     perfil.inputs["Resolution"].default_value = 8
-    perfil.inputs["Radius"].default_value = 0.2
+    perfil.inputs["Radius"].default_value = 0.24
     tubo = arbol.nodes.new("GeometryNodeCurveToMesh")
     tubo.inputs["Fill Caps"].default_value = True
     arbol.links.new(curva, tubo.inputs["Curve"])
@@ -214,8 +238,8 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
 def _cruz(arbol, mat):
     """Cruz de dos patas en unidades de celda: la de abajo "/", la de arriba "\"."""
     union = arbol.nodes.new("GeometryNodeJoinGeometry")
-    arbol.links.new(_pata(arbol, (-0.5, -0.5, 0.0), (0.5, 0.5, 0.0), 0.10, 0.16), union.inputs[0])
-    arbol.links.new(_pata(arbol, (-0.5, 0.5, 0.0), (0.5, -0.5, 0.0), 0.30, 0.34), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.5, -0.5, 0.0), (0.5, 0.5, 0.0), 0.10, 0.24), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.5, 0.5, 0.0), (0.5, -0.5, 0.0), 0.30, 0.44), union.inputs[0])
     suave = arbol.nodes.new("GeometryNodeSetShadeSmooth")
     suave.domain = 'FACE'
     suave.inputs["Shade Smooth"].default_value = True
@@ -326,11 +350,12 @@ def obtener_grupo():
     imagen.extension = 'CLIP'
     l.new(e["Patrón"], imagen.inputs["Image"])
     l.new(coord.outputs[0], imagen.inputs["Vector"])
-    puntos = _atributo(ng, puntos.outputs["Points"], 'POINT', 'FLOAT_COLOR', ATTR_HILO, imagen.outputs["Color"])
+    color = _srgb_a_lineal(ng, imagen.outputs["Color"])
+    puntos = _atributo(ng, puntos.outputs["Points"], 'POINT', 'FLOAT_COLOR', ATTR_HILO, color)
 
     distancia = n.new("ShaderNodeVectorMath")
     distancia.operation = 'DISTANCE'
-    l.new(imagen.outputs["Color"], distancia.inputs[0])
+    l.new(color, distancia.inputs[0])
     l.new(e["Color de fondo"], distancia.inputs[1])
     es_fondo = _bool(ng, 'AND', e["Ignorar fondo"], _cmp(ng, 'LESS_THAN', distancia.outputs["Value"], 0.05))
     seleccion = _bool(ng, 'AND', _cmp(ng, 'GREATER_EQUAL', u, 0.0), _cmp(ng, 'LESS_EQUAL', u, W))

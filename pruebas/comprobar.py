@@ -92,6 +92,29 @@ def sin_nan(me):
     return all(math.isfinite(c) for v in me.vertices for c in v.co)
 
 
+def lineal(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def colores_hilo(ob):
+    """Colores de las puntadas, leídos de una copia del grupo que solo saca las instancias realizadas."""
+    mod = ob.modifiers[0]
+    original = mod.node_group
+    copia = original.copy()
+    salida = next(n for n in copia.nodes if n.bl_idname == "NodeGroupOutput")
+    puntadas = next(n for n in copia.nodes if n.bl_idname == "GeometryNodeInstanceOnPoints")
+    realizar = copia.nodes.new("GeometryNodeRealizeInstances")
+    copia.links.new(puntadas.outputs[0], realizar.inputs[0])
+    copia.links.remove(salida.inputs[0].links[0])
+    copia.links.new(realizar.outputs[0], salida.inputs[0])
+    mod.node_group = copia
+    me = malla_evaluada(ob)
+    colores = {tuple(round(c, 4) for c in d.color[:3]) for d in me.attributes[cp.ATTR_HILO].data}
+    mod.node_group = original
+    bpy.data.node_groups.remove(copia)
+    return sorted(colores)
+
+
 def panza(t):
     return max(1 - abs(t) ** 3, 0.0) ** (1 / 3)
 
@@ -175,6 +198,11 @@ def comprobar():
     posiciones, materiales = instancias(ob)
     assert len(posiciones) == len(pixeles), (len(posiciones), len(pixeles))
     assert materiales == {"Hilo punto cruz"}, materiales
+    esperados = sorted({tuple(round(lineal(c), 4) for c in color) for _, _, *color in pixeles})
+    obtenidos = colores_hilo(ob)
+    assert len(obtenidos) == len(esperados), (obtenidos, esperados)
+    for obtenido, esperado in zip(obtenidos, esperados):
+        assert all(abs(a - b) < 0.003 for a, b in zip(obtenido, esperado)), (obtenido, esperado)
     esperadas = posiciones_esperadas(pixeles, w, h)
     arbol = kdtree.KDTree(len(esperadas))
     for indice, p in enumerate(esperadas):
