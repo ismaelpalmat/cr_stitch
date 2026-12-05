@@ -158,7 +158,16 @@ def comprobar():
     assert len(bpy.data.objects) == objetos, "se creó un cojín sin patrón"
     assert abs(cp.tamano_puntada_mm(45, 45, 1.5, 200, 150) - 2.1) < 0.01
 
-    w, h = 200, 150
+    objetos = len(bpy.data.objects)
+    ajustes.imagen = guardar_patron(patron_prueba(200, 150), 200, 150, os.path.join(RAIZ, "pruebas", "patron_prueba.png"))
+    try:
+        resultado = bpy.ops.cojin.crear()
+    except RuntimeError as e:
+        resultado = {'CANCELLED'} if "mínimo" in str(e) else None
+    assert resultado == {'CANCELLED'}, resultado
+    assert len(bpy.data.objects) == objetos, "se creó un cojín con la puntada menor que el mínimo"
+
+    w, h = 80, 60
     pixeles = patron_prueba(w, h)
     ob = crear(ajustes, pixeles, w, h, "patron_prueba.png")
     assert ob is not None and ob.name == cp.OBJETO, ob

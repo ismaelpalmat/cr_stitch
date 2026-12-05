@@ -30,7 +30,7 @@ Blender 5.3. Probado en 5.3.0 sobre Windows.
 3. Elige el color de la Aida del frente y el de la funda del dorso.
 4. Pulsa "Crear cojín". El cojín aparece en el cursor 3D, de pie y mirando al frente.
 
-El panel muestra el tamaño de puntada que sale de esos datos, en milímetros. En 14 count la puntada real mide 1,8 mm; si sale mucho mayor, el patrón tiene pocos píxeles para ese cojín.
+El panel muestra el tamaño de puntada que sale de esos datos, en milímetros. La puntada nunca puede ser menor de 5 mm (0,5 cm): si con ese patrón y ese tamaño saliera menor, el panel lo avisa y no crea el cojín. Usa un patrón con menos píxeles o un cojín más grande.
 
 Todos los valores se pueden cambiar después desde el modificador del cojín, sin el add-on.
 

@@ -27,6 +27,11 @@ ATTR_HILO = "color_hilo"
 ATTR_NORMAL = "normal_cara"
 
 HUESO = (0.85, 0.77, 0.60, 1.0)
+PUNTADA_MINIMA_MM = 5.0
+
+
+def _mm(valor):
+    return f"{valor:.1f}".replace(".", ",")
 
 
 def _valor(sockets, nombre):
@@ -443,6 +448,10 @@ def crear_cojin(context):
     imagen = ajustes.imagen
     if imagen is None or imagen.size[0] == 0 or imagen.size[1] == 0:
         raise ValueError("Elige primero la imagen del patrón")
+    mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, ajustes.margen, imagen.size[0], imagen.size[1])
+    if mm < PUNTADA_MINIMA_MM:
+        raise ValueError(f"Con este patrón la puntada saldría de {_mm(mm)} mm y el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm. "
+                         "Usa un patrón con menos píxeles o un cojín más grande.")
     if imagen.packed_file is None:
         imagen.pack()
     grupo = obtener_grupo()
@@ -523,8 +532,10 @@ class COJIN_PT_panel(Panel):
         imagen = ajustes.imagen
         if imagen is not None and imagen.size[0] > 0 and imagen.size[1] > 0:
             mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, ajustes.margen, imagen.size[0], imagen.size[1])
-            mm = f"{mm:.1f}".replace(".", ",")
-            self.layout.label(text=f"Puntada: {mm} mm (patrón de {imagen.size[0]} × {imagen.size[1]})")
+            if mm < PUNTADA_MINIMA_MM:
+                self.layout.label(text=f"Puntada: {_mm(mm)} mm, el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm", icon='ERROR')
+            else:
+                self.layout.label(text=f"Puntada: {_mm(mm)} mm (patrón de {imagen.size[0]} × {imagen.size[1]})")
         self.layout.operator("cojin.crear", icon='ADD')
 
 
