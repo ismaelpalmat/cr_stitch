@@ -28,7 +28,7 @@ Un add-on de Blender 5.3 con un panel que genera cojines bordados en punto cruz,
 | `patrones/FATIMA_.png` | Foto del cojín real de la tienda. Sirve de referencia visual; no es un patrón |
 | `cojin_punto_cruz.py` | El add-on. Lo creará el plan |
 | `pruebas/` | Comprobación automática y render de prueba. Los creará el plan |
-| `LEEME.md` | Instalación y uso. Lo creará el plan |
+| `README.md` | Descripción del proyecto. El plan le añadirá la instalación y el uso |
 
 ## Decisiones ya tomadas
 

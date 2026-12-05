@@ -238,7 +238,7 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
 **Archivos:**
 - Crear: `pruebas/render_prueba.py`
-- Crear: `LEEME.md`
+- Modificar: `README.md`
 - Modificar: `cojin_punto_cruz.py` solo si el render muestra problemas
 
 **Interfaces:**
@@ -258,9 +258,9 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
   Con un patrón de 250 × 250 todo opaco sobre 45 × 45 cm: crear el cojín y evaluarlo debe tardar menos de 10 s, y el .blend guardado en la carpeta temporal debe ocupar menos de 2 MB. Borrar el .blend temporal.
 
-- [ ] **Paso 4: Escribir `LEEME.md` en español**
+- [ ] **Paso 4: Ampliar `README.md` con la instalación y el uso**
 
-  Contenido: cómo instalar (Preferencias → Add-ons → Instalar desde disco → `cojin_punto_cruz.py`, o abrirlo en el editor de texto y ejecutarlo), cómo usar el panel, cómo preparar el patrón (PNG, un píxel por puntada, fondo transparente o color a ignorar) y dos advertencias: si cambias la imagen desde el modificador, actualiza "Puntadas ancho" y "Puntadas alto"; si cambias el PNG en disco, recarga la imagen o crea el cojín de nuevo.
+  Reemplazar la sección "Cómo se usa" por: cómo instalar (Preferencias → Add-ons → Instalar desde disco → `cojin_punto_cruz.py`, o abrirlo en el editor de texto y ejecutarlo), cómo usar el panel, cómo preparar el patrón (PNG, un píxel por puntada, fondo transparente o color a ignorar) y dos advertencias: si cambias la imagen desde el modificador, actualiza "Puntadas ancho" y "Puntadas alto"; si cambias el PNG en disco, recarga la imagen o crea el cojín de nuevo.
 
 - [ ] **Paso 5: Ejecutar la comprobación completa por última vez**
 
@@ -268,7 +268,7 @@ Materiales: `obtener_materiales()` devuelve los materiales llamados "Hilo punto 
 
 - [ ] **Paso 6: Commit**
 
-  `git add -A; git commit -m "docs: LEEME y verificación visual"`
+  `git add -A; git commit -m "docs: instalación y uso en el README"`
 
 - [ ] **Paso 7: Entregar al usuario**
 
