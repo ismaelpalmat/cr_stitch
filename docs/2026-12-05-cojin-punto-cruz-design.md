@@ -51,7 +51,9 @@ Se eligió A porque es lo que pidió el usuario: un panel donde generar cojines.
 
 ### Tamaño de puntada
 
-La puntada no se elige: sale de los otros datos. Es la más grande que cabe en el cojín dejando el margen pedido. El panel muestra el tamaño resultante en milímetros, para que el usuario vea si es realista (en 14 count son 1,8 mm; si sale de 4 mm, el patrón tiene pocos píxeles para ese cojín).
+La puntada no se elige: sale de los otros datos. Es la más grande que cabe en el cojín dejando el margen pedido. El panel muestra el tamaño resultante en milímetros.
+
+La puntada mínima es de 5 mm. Si con el patrón y el tamaño elegidos saliera menor, el panel lo avisa y no crea el cojín: hay que usar un patrón con menos píxeles o un cojín más grande.
 
 ### Geometría
 
@@ -112,4 +114,4 @@ La imagen del patrón se empaqueta dentro del .blend al crear el cojín, para qu
 
 - Una comprobación automática sin interfaz: con un patrón de prueba, crear el cojín y verificar que el número de instancias de puntada es igual al número de píxeles con color, y que el cojín mide lo pedido.
 - Un render de prueba en primer plano con Cycles, comparado con la foto del cojín real, para revisar a ojo que las cruces, la dirección de las patas, los agujeritos de la Aida y la forma de la almohada se ven bien.
-- Una prueba de carga con un patrón de 250 × 250 para confirmar que el archivo sigue liviano.
+- Una prueba de carga con un patrón de 250 × 250 sobre un cojín de 130 × 130 cm para confirmar que el archivo sigue liviano.

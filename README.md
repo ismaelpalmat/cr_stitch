@@ -2,7 +2,7 @@
 
 Add-on para Blender 5.3 que genera cojines bordados en punto cruz, a medida, con el bordado ya puesto y listos para renderizar. Pensado para escenas de producto tipo IKEA.
 
-> **Estado:** en diseño. El add-on todavía no existe. Hay un diseño aprobado y un plan de implementación de cuatro tareas.
+> **Estado:** primera versión. El add-on funciona y pasa la comprobación automática; la interfaz del panel está pendiente de probar en Blender.
 
 ## Qué va a hacer
 
@@ -18,7 +18,32 @@ Blender 5.3. Probado en 5.3.0 sobre Windows.
 
 ## Cómo se usa
 
-Pendiente: se escribirá cuando exista el add-on.
+### Instalar
+
+- **Como add-on:** Editar → Preferencias → Complementos → Instalar desde disco, y elegir `cojin_punto_cruz.py`. Actívalo en la lista si no se activa solo.
+- **Sin instalar:** abre `cojin_punto_cruz.py` en el editor de texto de Blender y pulsa Ejecutar script. El panel queda disponible hasta que cierres Blender.
+
+### Crear un cojín
+
+1. En la vista 3D, abre la barra lateral (tecla N) y entra en la pestaña "Cojín".
+2. Elige la imagen del patrón y pon el ancho, el alto, el grosor y el margen en centímetros.
+3. Elige el color de la Aida del frente y el de la funda del dorso.
+4. Pulsa "Crear cojín". El cojín aparece en el cursor 3D, de pie y mirando al frente.
+
+El panel muestra el tamaño de puntada que sale de esos datos, en milímetros. La puntada nunca puede ser menor de 5 mm (0,5 cm): si con ese patrón y ese tamaño saliera menor, el panel lo avisa y no crea el cojín. Usa un patrón con menos píxeles o un cojín más grande.
+
+Todos los valores se pueden cambiar después desde el modificador del cojín, sin el add-on.
+
+### Preparar el patrón
+
+- Es un PNG en el que cada píxel es una puntada.
+- Los píxeles transparentes no llevan puntada.
+- Si el patrón tiene un fondo de color, activa "Ignorar fondo" y elige ese color.
+
+### Advertencias
+
+- Si cambias la imagen desde el modificador, actualiza también "Puntadas ancho" y "Puntadas alto" con los píxeles de la nueva imagen.
+- La imagen se guarda dentro del .blend al crear el cojín. Si cambias el PNG en disco, recarga la imagen o crea el cojín de nuevo.
 
 ## Estructura
 
