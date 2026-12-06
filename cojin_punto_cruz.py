@@ -8,6 +8,7 @@ import math
 import bpy
 from bpy.props import BoolProperty, FloatProperty, FloatVectorProperty, PointerProperty
 from bpy.types import Image, Operator, Panel, PropertyGroup
+from bpy_extras.io_utils import ImportHelper
 
 bl_info = {
     "name": "Cojín punto cruz",
@@ -516,6 +517,25 @@ class COJIN_OT_crear(Operator):
         return {'FINISHED'}
 
 
+class COJIN_OT_cargar_patron(Operator, ImportHelper):
+    bl_idname = "cojin.cargar_patron"
+    bl_label = "Cargar patrón"
+    bl_description = "Elige la imagen del patrón (PNG, JPG, WebP…); cada píxel será una puntada"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    filename_ext = ".png"
+    filter_glob: bpy.props.StringProperty(
+        default="*.png;*.jpg;*.jpeg;*.webp;*.bmp;*.tga;*.tif;*.tiff",
+        options={'HIDDEN'},
+    )
+
+    def execute(self, context):
+        imagen = bpy.data.images.load(self.filepath)
+        context.scene.cojin_punto_cruz.imagen = imagen
+        self.report({'INFO'}, f"Patrón cargado: {imagen.name} ({imagen.size[0]} × {imagen.size[1]})")
+        return {'FINISHED'}
+
+
 class COJIN_PT_panel(Panel):
     bl_space_type = 'VIEW_3D'
     bl_region_type = 'UI'
@@ -529,7 +549,9 @@ class COJIN_PT_panel(Panel):
         columna.prop(ajustes, "alto")
         columna.prop(ajustes, "grosor")
         columna.prop(ajustes, "margen")
-        self.layout.prop(ajustes, "imagen")
+        fila = self.layout.row(align=True)
+        fila.operator("cojin.cargar_patron", icon='FILEBROWSER')
+        fila.label(text=ajustes.imagen.name if ajustes.imagen else "Sin patrón")
         self.layout.prop(ajustes, "color_esterilla")
         self.layout.prop(ajustes, "color_funda")
         self.layout.prop(ajustes, "ignorar_fondo")
@@ -545,7 +567,7 @@ class COJIN_PT_panel(Panel):
         self.layout.operator("cojin.crear", icon='ADD')
 
 
-CLASES = (CojinAjustes, COJIN_OT_crear, COJIN_PT_panel)
+CLASES = (CojinAjustes, COJIN_OT_crear, COJIN_OT_cargar_patron, COJIN_PT_panel)
 
 
 def register():

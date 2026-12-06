@@ -26,7 +26,7 @@ Blender 5.3. Probado en 5.3.0 sobre Windows.
 ### Crear un cojín
 
 1. En la vista 3D, abre la barra lateral (tecla N) y entra en la pestaña "Cojín".
-2. Elige la imagen del patrón y pon el ancho, el alto, el grosor y el margen en centímetros.
+2. Pulsa "Cargar patrón" y elige la imagen del patrón (PNG, JPG, WebP…); pon el ancho, el alto, el grosor y el margen en centímetros.
 3. Elige el color de la esterilla del frente y el de la funda del dorso.
 4. Pulsa "Crear cojín". El cojín aparece en el cursor 3D, de pie y mirando al frente.
 
@@ -36,14 +36,14 @@ Todos los valores se pueden cambiar después desde el modificador del cojín, si
 
 ### Preparar el patrón
 
-- Es un PNG en el que cada píxel es una puntada.
-- Los píxeles transparentes no llevan puntada.
+- Es una imagen (PNG, JPG, WebP…) en la que cada píxel es una puntada.
+- Los píxeles transparentes no llevan puntada; el blanco sí se borda.
 - Si el patrón tiene un fondo de color, activa "Ignorar fondo" y elige ese color.
 
 ### Advertencias
 
 - Si cambias la imagen desde el modificador, actualiza también "Puntadas ancho" y "Puntadas alto" con los píxeles de la nueva imagen.
-- La imagen se guarda dentro del .blend al crear el cojín. Si cambias el PNG en disco, recarga la imagen o crea el cojín de nuevo.
+- La imagen se guarda dentro del .blend al crear el cojín. Si cambias el archivo en disco, recarga la imagen o crea el cojín de nuevo.
 
 ## Estructura
 
