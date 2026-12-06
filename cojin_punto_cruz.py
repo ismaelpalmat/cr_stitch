@@ -205,12 +205,12 @@ def _nodos_hilo(arbol):
     arbol.links.new(_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)), escala.inputs["Scale"])
     arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
     arbol.links.new(color, bsdf.inputs["Sheen Tint"])
-    # Lanilla: ruido fino en la normal para que la hebra no parezca una manguera lisa.
+    # Lanilla: ruido en la normal para que la hebra no parezca una manguera lisa.
     ruido = arbol.nodes.new("ShaderNodeTexNoise")
-    ruido.inputs["Scale"].default_value = 60.0
+    ruido.inputs["Scale"].default_value = 12.0
     relieve = arbol.nodes.new("ShaderNodeBump")
     relieve.inputs["Strength"].default_value = 1.8
-    relieve.inputs["Distance"].default_value = 0.0006
+    relieve.inputs["Distance"].default_value = 0.0004
     arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
     arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -230,13 +230,13 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
     curva = _atributo(arbol, remuestreo.outputs["Curve"], 'POINT', 'FLOAT', "z_arco", arco)
     perfil = arbol.nodes.new("GeometryNodeCurvePrimitiveCircle")
     perfil.inputs["Resolution"].default_value = 8
-    perfil.inputs["Radius"].default_value = 0.28
+    perfil.inputs["Radius"].default_value = 0.34
     tubo = arbol.nodes.new("GeometryNodeCurveToMesh")
     tubo.inputs["Fill Caps"].default_value = True
     arbol.links.new(curva, tubo.inputs["Curve"])
     arbol.links.new(perfil.outputs["Curve"], tubo.inputs["Profile Curve"])
     aplastar = arbol.nodes.new("GeometryNodeTransform")
-    aplastar.inputs["Scale"].default_value = (1.0, 1.0, 0.6)
+    aplastar.inputs["Scale"].default_value = (1.0, 1.0, 0.78)
     arbol.links.new(tubo.outputs["Mesh"], aplastar.inputs["Geometry"])
     z = arbol.nodes.new("GeometryNodeInputNamedAttribute")
     z.data_type = 'FLOAT'
