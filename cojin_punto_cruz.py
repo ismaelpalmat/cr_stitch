@@ -207,10 +207,10 @@ def _nodos_hilo(arbol):
     arbol.links.new(color, bsdf.inputs["Sheen Tint"])
     # Lanilla: ruido fino en la normal para que la hebra no parezca una manguera lisa.
     ruido = arbol.nodes.new("ShaderNodeTexNoise")
-    ruido.inputs["Scale"].default_value = 300.0
+    ruido.inputs["Scale"].default_value = 60.0
     relieve = arbol.nodes.new("ShaderNodeBump")
-    relieve.inputs["Strength"].default_value = 0.7
-    relieve.inputs["Distance"].default_value = 0.0002
+    relieve.inputs["Strength"].default_value = 1.8
+    relieve.inputs["Distance"].default_value = 0.0006
     arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
     arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
 
@@ -230,7 +230,7 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
     curva = _atributo(arbol, remuestreo.outputs["Curve"], 'POINT', 'FLOAT', "z_arco", arco)
     perfil = arbol.nodes.new("GeometryNodeCurvePrimitiveCircle")
     perfil.inputs["Resolution"].default_value = 8
-    perfil.inputs["Radius"].default_value = 0.24
+    perfil.inputs["Radius"].default_value = 0.28
     tubo = arbol.nodes.new("GeometryNodeCurveToMesh")
     tubo.inputs["Fill Caps"].default_value = True
     arbol.links.new(curva, tubo.inputs["Curve"])
@@ -402,7 +402,9 @@ def obtener_grupo():
     celda = n.new("ShaderNodeCombineXYZ")
     l.new(kx, celda.inputs["X"])
     l.new(ky, celda.inputs["Y"])
-    l.new(_m(ng, 'MULTIPLY', _m(ng, 'ADD', kx, ky), 0.5), celda.inputs["Z"])
+    # La puntada queda más alta (relieve) cuando el cojín va abultado.
+    alto = _m(ng, 'MULTIPLY', _m(ng, 'ADD', kx, ky), 0.5)
+    l.new(_m(ng, 'MULTIPLY', alto, _interruptor(ng, e["Frente abultado"], 1.0, 1.7)), celda.inputs["Z"])
     escala = n.new("ShaderNodeVectorMath")
     escala.operation = 'SCALE'
     l.new(celda.outputs[0], escala.inputs[0])
