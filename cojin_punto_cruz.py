@@ -324,17 +324,17 @@ def obtener_grupo():
     # U y V salen del UV del Grid: valen ±1 exactos en el borde, así el borde queda en z = 0.
     sep_uv = n.new("ShaderNodeSeparateXYZ")
     l.new(grid.outputs["UV Map"], sep_uv.inputs[0])
-    z = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', grosor, 0.5),
-           _m(ng, 'MULTIPLY',
-              panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["X"], 2.0), 1.0)),
-              panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["Y"], 2.0), 1.0))))
-    pos = n.new("ShaderNodeCombineXYZ")
-    l.new(xm, pos.inputs["X"])
-    l.new(ym, pos.inputs["Y"])
-    l.new(z, pos.inputs["Z"])
+    panza_uv = _m(ng, 'MULTIPLY',
+                  panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["X"], 2.0), 1.0)),
+                  panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["Y"], 2.0), 1.0)))
+
+    # Frente plano: la esterilla es rígida, no abomba.
+    pos_frente = n.new("ShaderNodeCombineXYZ")
+    l.new(xm, pos_frente.inputs["X"])
+    l.new(ym, pos_frente.inputs["Y"])
     setp = n.new("GeometryNodeSetPosition")
     l.new(malla, setp.inputs["Geometry"])
-    l.new(pos.outputs[0], setp.inputs["Position"])
+    l.new(pos_frente.outputs[0], setp.inputs["Position"])
 
     frente = _atributo(ng, setp.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color esterilla"])
     frente = _atributo(ng, frente, 'FACE', 'FLOAT_VECTOR', ATTR_NORMAL, n.new("GeometryNodeInputNormal").outputs["Normal"])
@@ -397,11 +397,17 @@ def obtener_grupo():
     l.new(rotar.outputs[0], puntadas.inputs["Rotation"])
     l.new(escala.outputs[0], puntadas.inputs["Scale"])
 
-    espejo = n.new("GeometryNodeTransform")
-    espejo.inputs["Scale"].default_value = (1.0, 1.0, -1.0)
-    l.new(setp.outputs[0], espejo.inputs["Geometry"])
+    # Dorso: la funda abomba hacia atrás, desde el borde (z = 0) hasta -Grosor en el centro.
+    z_dorso = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', grosor, -1.0), panza_uv)
+    pos_dorso = n.new("ShaderNodeCombineXYZ")
+    l.new(xm, pos_dorso.inputs["X"])
+    l.new(ym, pos_dorso.inputs["Y"])
+    l.new(z_dorso, pos_dorso.inputs["Z"])
+    dorso_geo = n.new("GeometryNodeSetPosition")
+    l.new(malla, dorso_geo.inputs["Geometry"])
+    l.new(pos_dorso.outputs[0], dorso_geo.inputs["Position"])
     girar_caras = n.new("GeometryNodeFlipFaces")
-    l.new(espejo.outputs[0], girar_caras.inputs["Mesh"])
+    l.new(dorso_geo.outputs[0], girar_caras.inputs["Mesh"])
     dorso = _atributo(ng, girar_caras.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color funda"])
     dorso = _set_material(ng, dorso, mats["funda"])
 

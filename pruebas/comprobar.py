@@ -115,10 +115,6 @@ def colores_hilo(ob):
     return sorted(colores)
 
 
-def panza(t):
-    return max(1 - abs(t) ** 3, 0.0) ** (1 / 3)
-
-
 def posiciones_esperadas(pixeles, w, h):
     """Posición de la cruz de cada píxel opaco, con las mismas fórmulas del add-on."""
     s = max(min((ANCHO - 2 * MARGEN) / w, (ALTO - 2 * MARGEN) / h), 0.0005)
@@ -130,7 +126,7 @@ def posiciones_esperadas(pixeles, w, h):
     for i, j, *_ in pixeles:
         x = (i + 0.5 - w / 2) * kx
         z = (j + 0.5 - h / 2) * ky
-        esperadas.append(Vector((x, -(GROSOR / 2) * panza(x / (ANCHO / 2)) * panza(z / (ALTO / 2)), z)))
+        esperadas.append(Vector((x, 0.0, z)))  # el frente es plano (esterilla)
     return esperadas
 
 
