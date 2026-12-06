@@ -27,9 +27,10 @@ Sale `OK` y código 0 si todo está bien. La comprobación crea `pruebas/patron_
 
 ## Arquitectura
 
-El add-on solo crea tres cosas por archivo: el grupo de Geometry Nodes "Cojín punto cruz", los tres materiales ("Hilo punto cruz", "Tela Aida", "Tela funda") y el objeto "Cojín punto cruz" con un modificador de Geometry Nodes ya configurado. Toda la geometría (frente de Aida, dorso de funda y las cruces de hilo) se construye en el modificador, así que **el cojín funciona en cualquier `.blend` aunque el add-on no esté instalado**.
+El add-on solo crea tres cosas por archivo: el grupo de Geometry Nodes "Cojín punto cruz", los tres materiales ("Hilo punto cruz", "Esterilla", "Tela funda") y el objeto "Cojín punto cruz" con un modificador de Geometry Nodes ya configurado. Toda la geometría (frente de esterilla, dorso de funda y las cruces de hilo) se construye en el modificador, así que **el cojín funciona en cualquier `.blend` aunque el add-on no esté instalado**.
 
 - El patrón entra como imagen: cada píxel es una puntada, los píxeles transparentes no llevan puntada, y hay una casilla "Ignorar fondo" para patrones con fondo de color.
+- En el trabajo real del usuario **hasta el blanco se borda**: el patrón va con fondo blanco opaco (cobertura total), no transparente.
 - Las puntadas son **instancias** (`GeometryNodeInstanceOnPoints`), nunca geometría realizada.
 - El tamaño de puntada se deduce del tamaño del cojín y del patrón; el panel lo muestra en milímetros.
 

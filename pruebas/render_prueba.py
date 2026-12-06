@@ -17,6 +17,14 @@ import cojin_punto_cruz as cp
 from comprobar import patron_prueba, guardar_patron
 
 
+def patron_relleno(w, h):
+    """Cobertura total: fondo blanco (también se borda) y las formas de prueba encima."""
+    pixeles = [(i, j, 1.0, 1.0, 1.0) for j in range(h) for i in range(w)]
+    for i, j, r, g, b in patron_prueba(w, h):
+        pixeles[j * w + i] = (i, j, r, g, b)
+    return pixeles
+
+
 def render():
     cp.register()
     escena = bpy.context.scene
@@ -24,7 +32,7 @@ def render():
         bpy.data.objects.remove(ob)
     ajustes = escena.cojin_punto_cruz
     ruta = os.path.join(RAIZ, "pruebas", "patron_prueba.png")
-    ajustes.imagen = guardar_patron(patron_prueba(72, 72), 72, 72, ruta)
+    ajustes.imagen = guardar_patron(patron_relleno(72, 72), 72, 72, ruta)
     bpy.ops.cojin.crear()
 
     camara = bpy.data.objects.new("Cámara", bpy.data.cameras.new("Cámara"))

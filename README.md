@@ -9,7 +9,7 @@ Add-on para Blender 5.3 que genera cojines bordados en punto cruz, a medida, con
 - Un panel en la barra lateral de Blender, "Cojín punto cruz", con un botón que crea el cojín.
 - Tamaño a medida: ancho, alto y grosor en centímetros.
 - El bordado sale de una imagen de patrón donde cada píxel es una puntada.
-- El resultado se ve como punto cruz real: hilos con volumen, la pata de arriba de cada cruz siempre en el mismo sentido, tela Aida con sus agujeritos alineados con las puntadas, y variación entre puntadas.
+- El resultado se ve como punto cruz real: hilos con volumen, la pata de arriba de cada cruz siempre en el mismo sentido, esterilla con sus agujeritos alineados con las puntadas, y variación entre puntadas.
 - El cojín creado sigue funcionando en cualquier archivo .blend aunque el add-on no esté instalado, porque todo queda en un modificador de Geometry Nodes.
 
 ## Requisitos
@@ -27,7 +27,7 @@ Blender 5.3. Probado en 5.3.0 sobre Windows.
 
 1. En la vista 3D, abre la barra lateral (tecla N) y entra en la pestaña "Cojín".
 2. Elige la imagen del patrón y pon el ancho, el alto, el grosor y el margen en centímetros.
-3. Elige el color de la Aida del frente y el de la funda del dorso.
+3. Elige el color de la esterilla del frente y el de la funda del dorso.
 4. Pulsa "Crear cojín". El cojín aparece en el cursor 3D, de pie y mirando al frente.
 
 El panel muestra el tamaño de puntada que sale de esos datos, en milímetros. La puntada nunca puede ser menor de 5 mm (0,5 cm): si con ese patrón y ese tamaño saliera menor, el panel lo avisa y no crea el cojín. Usa un patrón con menos píxeles o un cojín más grande.

@@ -34,7 +34,7 @@ Un add-on de Blender 5.3 con un panel que genera cojines bordados en punto cruz,
 - Un solo archivo `cojin_punto_cruz.py`. El cojín es un objeto de malla con un modificador de Geometry Nodes, así que funciona aunque el add-on no esté instalado.
 - El patrón entra como imagen: cada píxel es una puntada, los píxeles transparentes no llevan puntada, y hay una casilla para ignorar un color de fondo.
 - El tamaño de puntada se deduce del tamaño del cojín y del patrón; el panel lo muestra en milímetros.
-- El frente entero es Aida, como en el cojín real, y el dorso lleva la tela de funda. Son dos colores distintos.
+- El frente entero es esterilla, como en el cojín real, y el dorso lleva la tela de funda. Son dos colores distintos.
 - Las puntadas son instancias, nunca geometría realizada.
 - La imagen del patrón se empaqueta dentro del .blend.
 - La interfaz va en español. Los colores se guardan en lineal; hueso = (0.85, 0.77, 0.60, 1.0).

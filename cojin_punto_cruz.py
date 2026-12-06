@@ -148,34 +148,31 @@ def _atributo_material(arbol, nombre, tipo):
     return n
 
 
-def _nodos_aida(arbol):
+def _nodos_esterilla(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.85
-    bsdf.inputs["Sheen Weight"].default_value = 0.3
+    bsdf.inputs["Roughness"].default_value = 0.35
+    bsdf.inputs["Sheen Weight"].default_value = 0.1
     sep = arbol.nodes.new("ShaderNodeSeparateXYZ")
     arbol.links.new(_atributo_material(arbol, ATTR_UV, 'GEOMETRY').outputs["Vector"], sep.inputs[0])
     u, v = sep.outputs["X"], sep.outputs["Y"]
     du = _m(arbol, 'ABSOLUTE', _m(arbol, 'SUBTRACT', _m(arbol, 'FRACT', _m(arbol, 'ADD', u, 0.5)), 0.5))
     dv = _m(arbol, 'ABSOLUTE', _m(arbol, 'SUBTRACT', _m(arbol, 'FRACT', _m(arbol, 'ADD', v, 0.5)), 0.5))
-    d = _m(arbol, 'SQRT', _m(arbol, 'ADD', _m(arbol, 'MULTIPLY', du, du), _m(arbol, 'MULTIPLY', dv, dv)))
+    # Agujero cuadrado de la malla plástica (la Aida era redondo y con trama de tela).
+    d = _m(arbol, 'MAXIMUM', du, dv)
     hole = arbol.nodes.new("ShaderNodeMapRange")
     hole.interpolation_type = 'SMOOTHSTEP'
-    hole.inputs["From Min"].default_value = 0.06
-    hole.inputs["From Max"].default_value = 0.16
+    hole.inputs["From Min"].default_value = 0.08
+    hole.inputs["From Max"].default_value = 0.20
     arbol.links.new(d, hole.inputs["Value"])
-    weave = _m(arbol, 'MAXIMUM',
-               _m(arbol, 'SUBTRACT', 0.5, _m(arbol, 'MULTIPLY', _m(arbol, 'COSINE', _m(arbol, 'MULTIPLY', u, 2 * math.pi)), 0.5)),
-               _m(arbol, 'SUBTRACT', 0.5, _m(arbol, 'MULTIPLY', _m(arbol, 'COSINE', _m(arbol, 'MULTIPLY', v, 2 * math.pi)), 0.5)))
-    height = _m(arbol, 'ADD', _m(arbol, 'MULTIPLY', weave, 0.6), _m(arbol, 'MULTIPLY', hole.outputs["Result"], 0.4))
     bump = arbol.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.6
+    bump.inputs["Strength"].default_value = 0.4
     bump.inputs["Distance"].default_value = 0.0004
-    arbol.links.new(height, bump.inputs["Height"])
+    arbol.links.new(hole.outputs["Result"], bump.inputs["Height"])
     arbol.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     escala = arbol.nodes.new("ShaderNodeVectorMath")
     escala.operation = 'SCALE'
     arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], escala.inputs[0])
-    arbol.links.new(_m(arbol, 'ADD', 0.45, _m(arbol, 'MULTIPLY', hole.outputs["Result"], 0.55)), escala.inputs["Scale"])
+    arbol.links.new(_m(arbol, 'ADD', 0.55, _m(arbol, 'MULTIPLY', hole.outputs["Result"], 0.45)), escala.inputs["Scale"])
     arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
 
 
@@ -255,7 +252,7 @@ def _cruz(arbol, mat):
 def obtener_materiales():
     return {
         "hilo": _crear_material("Hilo punto cruz", _nodos_hilo),
-        "aida": _crear_material("Tela Aida", _nodos_aida),
+        "esterilla": _crear_material("Esterilla", _nodos_esterilla),
         "funda": _crear_material("Tela funda", _nodos_funda),
     }
 
@@ -273,7 +270,7 @@ def obtener_grupo():
         ("Puntadas ancho", "NodeSocketInt", 100, 1),
         ("Puntadas alto", "NodeSocketInt", 100, 1),
         ("Patrón", "NodeSocketImage", None, None),
-        ("Color Aida", "NodeSocketColor", HUESO, None),
+        ("Color esterilla", "NodeSocketColor", HUESO, None),
         ("Color funda", "NodeSocketColor", HUESO, None),
         ("Ignorar fondo", "NodeSocketBool", False, None),
         ("Color de fondo", "NodeSocketColor", (1.0, 1.0, 1.0, 1.0), None),
@@ -339,9 +336,9 @@ def obtener_grupo():
     l.new(malla, setp.inputs["Geometry"])
     l.new(pos.outputs[0], setp.inputs["Position"])
 
-    frente = _atributo(ng, setp.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color Aida"])
+    frente = _atributo(ng, setp.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color esterilla"])
     frente = _atributo(ng, frente, 'FACE', 'FLOAT_VECTOR', ATTR_NORMAL, n.new("GeometryNodeInputNormal").outputs["Normal"])
-    frente = _set_material(ng, frente, mats["aida"])
+    frente = _set_material(ng, frente, mats["esterilla"])
 
     puntos = n.new("GeometryNodeMeshToPoints")
     puntos.mode = 'FACES'
@@ -471,7 +468,7 @@ def crear_cojin(context):
         "Puntadas ancho": imagen.size[0],
         "Puntadas alto": imagen.size[1],
         "Patrón": imagen,
-        "Color Aida": ajustes.color_aida,
+        "Color esterilla": ajustes.color_esterilla,
         "Color funda": ajustes.color_funda,
         "Ignorar fondo": ajustes.ignorar_fondo,
         "Color de fondo": ajustes.color_fondo,
@@ -493,7 +490,7 @@ class CojinAjustes(PropertyGroup):
     grosor: FloatProperty(name="Grosor (cm)", default=12.0, min=2.0, max=60.0)
     margen: FloatProperty(name="Margen (cm)", default=1.5, min=0.0, max=50.0)
     imagen: PointerProperty(name="Patrón", type=Image)
-    color_aida: FloatVectorProperty(name="Color Aida", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
+    color_esterilla: FloatVectorProperty(name="Color esterilla", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     color_funda: FloatVectorProperty(name="Color funda", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     ignorar_fondo: BoolProperty(name="Ignorar fondo", default=False)
     color_fondo: FloatVectorProperty(name="Color de fondo", subtype='COLOR', size=4, min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0))
@@ -527,7 +524,7 @@ class COJIN_PT_panel(Panel):
         columna.prop(ajustes, "grosor")
         columna.prop(ajustes, "margen")
         self.layout.prop(ajustes, "imagen")
-        self.layout.prop(ajustes, "color_aida")
+        self.layout.prop(ajustes, "color_esterilla")
         self.layout.prop(ajustes, "color_funda")
         self.layout.prop(ajustes, "ignorar_fondo")
         if ajustes.ignorar_fondo:

@@ -177,7 +177,7 @@ def comprobar():
                           "Puntadas ancho": w, "Puntadas alto": h}.items():
         assert abs(entrada(mod, nombre).value - valor) < 1e-6, nombre
     assert entrada(mod, "Patrón").value == ajustes.imagen
-    assert tuple(entrada(mod, "Color Aida").value) == tuple(ajustes.color_aida)
+    assert tuple(entrada(mod, "Color esterilla").value) == tuple(ajustes.color_esterilla)
     assert tuple(entrada(mod, "Color funda").value) == tuple(ajustes.color_funda)
     assert ajustes.imagen.packed_file is not None, "la imagen del patrón no está empaquetada"
 
@@ -196,7 +196,7 @@ def comprobar():
     assert me.attributes.get(cp.ATTR_TELA) is not None
     # En Blender 5.3 toda malla evaluada trae una casilla de material vacía que ninguna cara usa.
     usados = {me.materials[p.material_index].name for p in me.polygons}
-    assert usados == {"Tela Aida", "Tela funda"}, usados
+    assert usados == {"Esterilla", "Tela funda"}, usados
 
     entrada(mod, "Ancho").value = 0.10
     entrada(mod, "Margen").value = 0.50
