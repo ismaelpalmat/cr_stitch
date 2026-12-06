@@ -165,18 +165,18 @@ def _nodos_esterilla(arbol):
     d = _m(arbol, 'MAXIMUM', du, dv)
     hole = arbol.nodes.new("ShaderNodeMapRange")
     hole.interpolation_type = 'SMOOTHSTEP'
-    hole.inputs["From Min"].default_value = 0.08
-    hole.inputs["From Max"].default_value = 0.20
+    hole.inputs["From Min"].default_value = 0.09
+    hole.inputs["From Max"].default_value = 0.22
     arbol.links.new(d, hole.inputs["Value"])
     bump = arbol.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.4
-    bump.inputs["Distance"].default_value = 0.0004
+    bump.inputs["Strength"].default_value = 0.15
+    bump.inputs["Distance"].default_value = 0.0002
     arbol.links.new(hole.outputs["Result"], bump.inputs["Height"])
     arbol.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     escala = arbol.nodes.new("ShaderNodeVectorMath")
     escala.operation = 'SCALE'
     arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], escala.inputs[0])
-    arbol.links.new(_m(arbol, 'ADD', 0.55, _m(arbol, 'MULTIPLY', hole.outputs["Result"], 0.45)), escala.inputs["Scale"])
+    arbol.links.new(_m(arbol, 'ADD', 0.82, _m(arbol, 'MULTIPLY', hole.outputs["Result"], 0.18)), escala.inputs["Scale"])
     arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
 
 
