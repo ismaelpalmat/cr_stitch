@@ -154,30 +154,17 @@ def _atributo_material(arbol, nombre, tipo):
 
 def _nodos_esterilla(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.35
+    bsdf.inputs["Roughness"].default_value = 0.4
     bsdf.inputs["Sheen Weight"].default_value = 0.1
-    sep = arbol.nodes.new("ShaderNodeSeparateXYZ")
-    arbol.links.new(_atributo_material(arbol, ATTR_UV, 'GEOMETRY').outputs["Vector"], sep.inputs[0])
-    u, v = sep.outputs["X"], sep.outputs["Y"]
-    du = _m(arbol, 'ABSOLUTE', _m(arbol, 'SUBTRACT', _m(arbol, 'FRACT', _m(arbol, 'ADD', u, 0.5)), 0.5))
-    dv = _m(arbol, 'ABSOLUTE', _m(arbol, 'SUBTRACT', _m(arbol, 'FRACT', _m(arbol, 'ADD', v, 0.5)), 0.5))
-    # Agujero cuadrado de la malla plástica (la Aida era redondo y con trama de tela).
-    d = _m(arbol, 'MAXIMUM', du, dv)
-    hole = arbol.nodes.new("ShaderNodeMapRange")
-    hole.interpolation_type = 'SMOOTHSTEP'
-    hole.inputs["From Min"].default_value = 0.09
-    hole.inputs["From Max"].default_value = 0.22
-    arbol.links.new(d, hole.inputs["Value"])
-    bump = arbol.nodes.new("ShaderNodeBump")
-    bump.inputs["Strength"].default_value = 0.15
-    bump.inputs["Distance"].default_value = 0.0002
-    arbol.links.new(hole.outputs["Result"], bump.inputs["Height"])
-    arbol.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
-    escala = arbol.nodes.new("ShaderNodeVectorMath")
-    escala.operation = 'SCALE'
-    arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], escala.inputs[0])
-    arbol.links.new(_m(arbol, 'ADD', 0.82, _m(arbol, 'MULTIPLY', hole.outputs["Result"], 0.18)), escala.inputs["Scale"])
-    arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
+    # Plástico liso: sin agujeros visibles entre las puntadas.
+    arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], bsdf.inputs["Base Color"])
+    ruido = arbol.nodes.new("ShaderNodeTexNoise")
+    ruido.inputs["Scale"].default_value = 400.0
+    relieve = arbol.nodes.new("ShaderNodeBump")
+    relieve.inputs["Strength"].default_value = 0.05
+    relieve.inputs["Distance"].default_value = 0.0001
+    arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
+    arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 def _nodos_funda(arbol):
@@ -230,7 +217,7 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
     curva = _atributo(arbol, remuestreo.outputs["Curve"], 'POINT', 'FLOAT', "z_arco", arco)
     perfil = arbol.nodes.new("GeometryNodeCurvePrimitiveCircle")
     perfil.inputs["Resolution"].default_value = 8
-    perfil.inputs["Radius"].default_value = 0.34
+    perfil.inputs["Radius"].default_value = 0.42
     tubo = arbol.nodes.new("GeometryNodeCurveToMesh")
     tubo.inputs["Fill Caps"].default_value = True
     arbol.links.new(curva, tubo.inputs["Curve"])
@@ -252,8 +239,9 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
 def _cruz(arbol, mat):
     """Cruz de dos patas en unidades de celda: la de abajo "/", la de arriba "\"."""
     union = arbol.nodes.new("GeometryNodeJoinGeometry")
-    arbol.links.new(_pata(arbol, (-0.5, -0.5, 0.0), (0.5, 0.5, 0.0), 0.10, 0.24), union.inputs[0])
-    arbol.links.new(_pata(arbol, (-0.5, 0.5, 0.0), (0.5, -0.5, 0.0), 0.30, 0.44), union.inputs[0])
+    # Las patas se pasan un poco de la celda (±0.56) para que las cruces vecinas se solapen.
+    arbol.links.new(_pata(arbol, (-0.56, -0.56, 0.0), (0.56, 0.56, 0.0), 0.10, 0.24), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.56, 0.56, 0.0), (0.56, -0.56, 0.0), 0.30, 0.44), union.inputs[0])
     suave = arbol.nodes.new("GeometryNodeSetShadeSmooth")
     suave.domain = 'FACE'
     suave.inputs["Shade Smooth"].default_value = True
