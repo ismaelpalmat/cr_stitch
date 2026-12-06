@@ -278,7 +278,7 @@ def obtener_grupo():
         ("Ancho", "NodeSocketFloat", 0.40, 0.05),
         ("Alto", "NodeSocketFloat", 0.40, 0.05),
         ("Grosor", "NodeSocketFloat", 0.12, 0.02),
-        ("Margen", "NodeSocketFloat", 0.015, 0.0),
+        ("Margen", "NodeSocketFloat", 0.0, 0.0),
         ("Puntadas ancho", "NodeSocketInt", 100, 1),
         ("Puntadas alto", "NodeSocketInt", 100, 1),
         ("Patrón", "NodeSocketImage", None, None),
@@ -515,7 +515,7 @@ class CojinAjustes(PropertyGroup):
     ancho: FloatProperty(name="Ancho (cm)", default=40.0, min=5.0, max=300.0)
     alto: FloatProperty(name="Alto (cm)", default=40.0, min=5.0, max=300.0)
     grosor: FloatProperty(name="Grosor (cm)", default=12.0, min=2.0, max=60.0)
-    margen: FloatProperty(name="Margen (cm)", default=1.5, min=0.0, max=50.0)
+    margen: FloatProperty(name="Margen (cm)", default=0.0, min=0.0, max=50.0)
     imagen: PointerProperty(name="Patrón", type=Image)
     color_esterilla: FloatVectorProperty(name="Color esterilla", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     color_funda: FloatVectorProperty(name="Color funda", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
