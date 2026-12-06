@@ -9,9 +9,8 @@ Un add-on de Blender 5.3 con un panel que genera cojines bordados en punto cruz,
 ## Estado
 
 - Diseño aprobado por el usuario: `docs/2026-12-05-cojin-punto-cruz-design.md`.
-- Plan de implementación escrito y sin ejecutar: `docs/superpowers/plans/2026-12-05-cojin-punto-cruz.md`. Son cuatro tareas: cojín sin bordar, puntadas, panel, y verificación visual con prueba de carga.
-- El add-on todavía no existe. No hay nada construido.
-- Queda por responder si el plan se ejecuta en la misma sesión o por subagentes.
+- Plan de implementación: `docs/superpowers/plans/2026-12-05-cojin-punto-cruz.md`. Las cuatro tareas están hechas, fusionadas en `main` y la comprobación automática pasa (`OK`).
+- El add-on existe y funciona. La guía de trabajo es `AGENTS.md`.
 
 ## Entorno
 
