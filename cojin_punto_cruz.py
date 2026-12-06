@@ -324,10 +324,13 @@ def obtener_grupo():
 
     xm = _m(ng, 'MULTIPLY', x, kx)
     ym = _m(ng, 'MULTIPLY', y, ky)
+    # U y V salen del UV del Grid: valen ±1 exactos en el borde, así el borde queda en z = 0.
+    sep_uv = n.new("ShaderNodeSeparateXYZ")
+    l.new(grid.outputs["UV Map"], sep_uv.inputs[0])
     z = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', grosor, 0.5),
            _m(ng, 'MULTIPLY',
-              panza(_m(ng, 'DIVIDE', xm, _m(ng, 'MULTIPLY', ancho, 0.5))),
-              panza(_m(ng, 'DIVIDE', ym, _m(ng, 'MULTIPLY', alto, 0.5)))))
+              panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["X"], 2.0), 1.0)),
+              panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["Y"], 2.0), 1.0))))
     pos = n.new("ShaderNodeCombineXYZ")
     l.new(xm, pos.inputs["X"])
     l.new(ym, pos.inputs["Y"])

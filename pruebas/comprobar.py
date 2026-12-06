@@ -201,7 +201,16 @@ def comprobar():
     entrada(mod, "Ancho").value = 0.10
     entrada(mod, "Margen").value = 0.50
     assert sin_nan(malla_evaluada(ob)), "hay NaN con el margen mayor que el cojín"
+    # Margen mayor que el cojín y cojín no cuadrado: el borde sigue en y = 0.
+    entrada(mod, "Ancho").value = 0.05
+    entrada(mod, "Alto").value = 0.45
+    malla = malla_evaluada(ob)
+    borde = [v.co for v in malla.vertices if abs(v.co.x) > 0.0249 or abs(v.co.z) > 0.2249]
+    assert borde, "no hay vértices en el borde"
+    assert all(abs(c.y) < 1e-5 for c in borde), "el borde no está en y = 0 con margen enorme"
+    assert sin_nan(malla), "hay NaN con margen enorme"
     entrada(mod, "Ancho").value = ANCHO
+    entrada(mod, "Alto").value = ALTO
     entrada(mod, "Margen").value = MARGEN
 
     posiciones, materiales = instancias(ob)
