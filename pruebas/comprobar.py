@@ -209,6 +209,14 @@ def comprobar():
     entrada(mod, "Alto").value = ALTO
     entrada(mod, "Margen").value = MARGEN
 
+    # Frente abultado: el frente también abomba y el grosor total se mantiene.
+    entrada(mod, "Frente abultado").value = True
+    malla = malla_evaluada(ob)
+    ys = [v.co.y for v in malla.vertices]
+    assert min(ys) < -0.05, "el frente no abomba con 'Frente abultado'"
+    assert abs((max(ys) - min(ys)) - GROSOR) < 0.001, "el grosor cambia con 'Frente abultado'"
+    entrada(mod, "Frente abultado").value = False
+
     posiciones, materiales = instancias(ob)
     assert len(posiciones) == len(pixeles), (len(posiciones), len(pixeles))
     assert materiales == {"Hilo punto cruz"}, materiales

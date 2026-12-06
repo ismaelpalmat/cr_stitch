@@ -88,8 +88,11 @@ def _interruptor(arbol, condicion, falso, verdadero):
     n = arbol.nodes.new("GeometryNodeSwitch")
     n.input_type = 'FLOAT'
     arbol.links.new(condicion, n.inputs["Switch"])
-    arbol.links.new(falso, _valor(n.inputs, "False"))
-    arbol.links.new(verdadero, _valor(n.inputs, "True"))
+    for socket, valor in ((_valor(n.inputs, "False"), falso), (_valor(n.inputs, "True"), verdadero)):
+        if isinstance(valor, (int, float)):
+            socket.default_value = valor
+        else:
+            arbol.links.new(valor, socket)
     return _valor(n.outputs, "Output")
 
 
@@ -276,6 +279,7 @@ def obtener_grupo():
         ("Ignorar fondo", "NodeSocketBool", False, None),
         ("Color de fondo", "NodeSocketColor", (1.0, 1.0, 1.0, 1.0), None),
         ("Semilla", "NodeSocketInt", 0, 0),
+        ("Frente abultado", "NodeSocketBool", False, None),
     ]
     for nombre, tipo, defecto, minimo in entradas:
         s = ng.interface.new_socket(name=nombre, in_out='INPUT', socket_type=tipo)
@@ -329,10 +333,14 @@ def obtener_grupo():
                   panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["X"], 2.0), 1.0)),
                   panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["Y"], 2.0), 1.0)))
 
-    # Frente plano: la esterilla es rígida, no abomba.
+    # Frente plano por defecto (esterilla rígida); si "Frente abultado" está activo, abomba hacia delante.
+    mitad = _m(ng, 'MULTIPLY', grosor, 0.5)
+    grosor_frente = _interruptor(ng, e["Frente abultado"], 0.0, mitad)
+    z_frente = _m(ng, 'MULTIPLY', grosor_frente, panza_uv)
     pos_frente = n.new("ShaderNodeCombineXYZ")
     l.new(xm, pos_frente.inputs["X"])
     l.new(ym, pos_frente.inputs["Y"])
+    l.new(z_frente, pos_frente.inputs["Z"])
     setp = n.new("GeometryNodeSetPosition")
     l.new(malla, setp.inputs["Geometry"])
     l.new(pos_frente.outputs[0], setp.inputs["Position"])
@@ -398,8 +406,9 @@ def obtener_grupo():
     l.new(rotar.outputs[0], puntadas.inputs["Rotation"])
     l.new(escala.outputs[0], puntadas.inputs["Scale"])
 
-    # Dorso: la funda abomba hacia atrás, desde el borde (z = 0) hasta -Grosor en el centro.
-    z_dorso = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', grosor, -1.0), panza_uv)
+    # Dorso: la funda abomba hacia atrás con el grosor que no ocupa el frente.
+    grosor_dorso = _m(ng, 'SUBTRACT', grosor, grosor_frente)
+    z_dorso = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', grosor_dorso, -1.0), panza_uv)
     pos_dorso = n.new("ShaderNodeCombineXYZ")
     l.new(xm, pos_dorso.inputs["X"])
     l.new(ym, pos_dorso.inputs["Y"])
@@ -480,6 +489,7 @@ def crear_cojin(context):
         "Ignorar fondo": ajustes.ignorar_fondo,
         "Color de fondo": ajustes.color_fondo,
         "Semilla": 0,
+        "Frente abultado": ajustes.frente_abultado,
     }
     for item in grupo.interface.items_tree:
         if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name in valores:
@@ -501,6 +511,7 @@ class CojinAjustes(PropertyGroup):
     color_funda: FloatVectorProperty(name="Color funda", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     ignorar_fondo: BoolProperty(name="Ignorar fondo", default=False)
     color_fondo: FloatVectorProperty(name="Color de fondo", subtype='COLOR', size=4, min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0))
+    frente_abultado: BoolProperty(name="Frente abultado", default=False)
 
 
 class COJIN_OT_crear(Operator):
@@ -554,6 +565,7 @@ class COJIN_PT_panel(Panel):
         fila.label(text=ajustes.imagen.name if ajustes.imagen else "Sin patrón")
         self.layout.prop(ajustes, "color_esterilla")
         self.layout.prop(ajustes, "color_funda")
+        self.layout.prop(ajustes, "frente_abultado")
         self.layout.prop(ajustes, "ignorar_fondo")
         if ajustes.ignorar_fondo:
             self.layout.prop(ajustes, "color_fondo")
