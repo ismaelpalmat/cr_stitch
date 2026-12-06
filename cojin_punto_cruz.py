@@ -195,8 +195,8 @@ def _nodos_funda(arbol):
 
 def _nodos_hilo(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.65
-    bsdf.inputs["Sheen Weight"].default_value = 0.15
+    bsdf.inputs["Roughness"].default_value = 0.75
+    bsdf.inputs["Sheen Weight"].default_value = 1.0
     escala = arbol.nodes.new("ShaderNodeVectorMath")
     escala.operation = 'SCALE'
     color = _atributo_material(arbol, ATTR_HILO, 'INSTANCER').outputs["Color"]
@@ -205,6 +205,14 @@ def _nodos_hilo(arbol):
     arbol.links.new(_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)), escala.inputs["Scale"])
     arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
     arbol.links.new(color, bsdf.inputs["Sheen Tint"])
+    # Lanilla: ruido fino en la normal para que la hebra no parezca una manguera lisa.
+    ruido = arbol.nodes.new("ShaderNodeTexNoise")
+    ruido.inputs["Scale"].default_value = 300.0
+    relieve = arbol.nodes.new("ShaderNodeBump")
+    relieve.inputs["Strength"].default_value = 0.7
+    relieve.inputs["Distance"].default_value = 0.0002
+    arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
+    arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 def _pata(arbol, inicio, fin, pico, hundimiento):
