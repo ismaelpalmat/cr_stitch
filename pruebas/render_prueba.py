@@ -24,7 +24,7 @@ def render():
         bpy.data.objects.remove(ob)
     ajustes = escena.cojin_punto_cruz
     ruta = os.path.join(RAIZ, "pruebas", "patron_prueba.png")
-    ajustes.imagen = guardar_patron(patron_prueba(80, 60), 80, 60, ruta)
+    ajustes.imagen = guardar_patron(patron_prueba(72, 72), 72, 72, ruta)
     bpy.ops.cojin.crear()
 
     camara = bpy.data.objects.new("Cámara", bpy.data.cameras.new("Cámara"))

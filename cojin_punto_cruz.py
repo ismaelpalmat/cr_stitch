@@ -266,8 +266,8 @@ def obtener_grupo():
     ng = bpy.data.node_groups.new(GRUPO, "GeometryNodeTree")
     ng.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
     entradas = [
-        ("Ancho", "NodeSocketFloat", 0.45, 0.05),
-        ("Alto", "NodeSocketFloat", 0.45, 0.05),
+        ("Ancho", "NodeSocketFloat", 0.40, 0.05),
+        ("Alto", "NodeSocketFloat", 0.40, 0.05),
         ("Grosor", "NodeSocketFloat", 0.12, 0.02),
         ("Margen", "NodeSocketFloat", 0.015, 0.0),
         ("Puntadas ancho", "NodeSocketInt", 100, 1),
@@ -488,8 +488,8 @@ def crear_cojin(context):
 
 
 class CojinAjustes(PropertyGroup):
-    ancho: FloatProperty(name="Ancho (cm)", default=45.0, min=5.0, max=300.0)
-    alto: FloatProperty(name="Alto (cm)", default=45.0, min=5.0, max=300.0)
+    ancho: FloatProperty(name="Ancho (cm)", default=40.0, min=5.0, max=300.0)
+    alto: FloatProperty(name="Alto (cm)", default=40.0, min=5.0, max=300.0)
     grosor: FloatProperty(name="Grosor (cm)", default=12.0, min=2.0, max=60.0)
     margen: FloatProperty(name="Margen (cm)", default=1.5, min=0.0, max=50.0)
     imagen: PointerProperty(name="Patrón", type=Image)
