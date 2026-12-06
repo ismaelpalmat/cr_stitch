@@ -96,4 +96,15 @@ if __name__ == "__main__":
     assert abs(_extension(malla, 0) - 0.10) <= 0.001, "el modificador no se ha reevaluado"
     assert not any(math.isnan(c) for v in malla.vertices for c in v.co), "hay NaN con margen enorme"
 
+    # Margen mayor que el cojín y cojín no cuadrado: el borde sigue en y = 0.
+    _entrada(mod, "Ancho").value = 0.05
+    _entrada(mod, "Alto").value = 0.45
+    _entrada(mod, "Margen").value = 0.50
+    bpy.context.view_layer.update()
+    malla = ob.evaluated_get(bpy.context.evaluated_depsgraph_get()).data
+    borde = [v.co for v in malla.vertices if abs(v.co.x) > 0.0249 or abs(v.co.z) > 0.2249]
+    assert borde, "no hay vértices en el borde"
+    assert all(abs(c.y) < 1e-5 for c in borde), "el borde no está en y = 0 con margen enorme"
+    assert not any(math.isnan(c) for v in malla.vertices for c in v.co), "hay NaN con margen enorme"
+
     print("OK")

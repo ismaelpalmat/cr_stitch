@@ -118,10 +118,11 @@ def _crear_grupo():
 
     px = _math(grupo, 'MULTIPLY', x, kx)
     py = _math(grupo, 'MULTIPLY', y, ky)
+    # U = x/(celdas/2) es x·kx/(Ancho/2) sin el redondeo de kx: en el borde x es exacto y U da ±1.
     pz = _math(grupo, 'MULTIPLY', _math(grupo, 'MULTIPLY', entrada.outputs["Grosor"], 0.5), _math(
         grupo, 'MULTIPLY',
-        panza(_math(grupo, 'DIVIDE', px, _math(grupo, 'MULTIPLY', ancho, 0.5))),
-        panza(_math(grupo, 'DIVIDE', py, _math(grupo, 'MULTIPLY', alto, 0.5)))))
+        panza(_math(grupo, 'DIVIDE', x, _math(grupo, 'MULTIPLY', celdas_x, 0.5))),
+        panza(_math(grupo, 'DIVIDE', y, _math(grupo, 'MULTIPLY', celdas_y, 0.5)))))
     destino = _nodo(grupo, "ShaderNodeCombineXYZ")
     grupo.links.new(px, destino.inputs["X"])
     grupo.links.new(py, destino.inputs["Y"])
