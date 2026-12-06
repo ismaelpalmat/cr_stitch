@@ -28,7 +28,8 @@ Blender 5.3. Probado en 5.3.0 sobre Windows.
 1. En la vista 3D, abre la barra lateral (tecla N) y entra en la pestaña "Cojín".
 2. Pulsa "Cargar patrón" y elige la imagen del patrón (PNG, JPG, WebP…); pon el ancho, el alto, el grosor y el margen en centímetros.
 3. Elige el color de la esterilla del frente y el de la funda del dorso.
-4. Pulsa "Crear cojín". El cojín aparece en el cursor 3D, de pie y mirando al frente.
+4. Marca "Frente abultado" si quieres un cojín de relleno (las dos caras abomban); déjalo desmarcado para el frente rígido de esterilla.
+5. Pulsa "Crear cojín". El cojín aparece en el cursor 3D, de pie y mirando al frente.
 
 El panel muestra el tamaño de puntada que sale de esos datos, en milímetros. La puntada nunca puede ser menor de 5 mm (0,5 cm): si con ese patrón y ese tamaño saliera menor, el panel lo avisa y no crea el cojín. Usa un patrón con menos píxeles o un cojín más grande.
 
