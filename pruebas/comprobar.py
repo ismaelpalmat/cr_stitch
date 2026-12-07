@@ -20,7 +20,7 @@ TEAL = (0.10, 0.42, 0.45)
 MOSTAZA = (0.80, 0.55, 0.10)
 AZUL = (0.05, 0.20, 0.30)
 
-ANCHO, ALTO, GROSOR, MARGEN = 0.45, 0.45, 0.12, 0.015
+ANCHO, ALTO, GROSOR = 0.45, 0.45, 0.12
 
 
 def patron_prueba(w, h):
@@ -117,11 +117,7 @@ def colores_hilo(ob):
 
 def posiciones_esperadas(pixeles, w, h):
     """Posición de la cruz de cada píxel opaco, con las mismas fórmulas del add-on."""
-    s = max(min((ANCHO - 2 * MARGEN) / w, (ALTO - 2 * MARGEN) / h), 0.0005)
-    mx = round((ANCHO / s - w) / 2)
-    my = round((ALTO / s - h) / 2)
-    kx = ANCHO / (w + 2 * mx)
-    ky = ALTO / (h + 2 * my)
+    kx, ky = ANCHO / w, ALTO / h
     esperadas = []
     for i, j, *_ in pixeles:
         x = (i + 0.5 - w / 2) * kx
@@ -141,7 +137,7 @@ def comprobar():
     cp.register()
     ajustes = bpy.context.scene.cojin_punto_cruz
     ajustes.ancho, ajustes.alto = ANCHO * 100, ALTO * 100
-    ajustes.grosor, ajustes.margen = GROSOR * 100, MARGEN * 100
+    ajustes.grosor = GROSOR * 100
 
     objetos = len(bpy.data.objects)
     ajustes.imagen = None
@@ -152,7 +148,7 @@ def comprobar():
         resultado = {'CANCELLED'} if "patrón" in str(e) else None
     assert resultado == {'CANCELLED'}, resultado
     assert len(bpy.data.objects) == objetos, "se creó un cojín sin patrón"
-    assert abs(cp.tamano_puntada_mm(45, 45, 1.5, 200, 150) - 2.1) < 0.01
+    assert abs(cp.tamano_puntada_mm(45, 45, 200, 150) - 2.25) < 0.01
 
     objetos = len(bpy.data.objects)
     ajustes.imagen = guardar_patron(patron_prueba(200, 150), 200, 150, os.path.join(RAIZ, "pruebas", "patron_prueba.png"))
@@ -169,7 +165,7 @@ def comprobar():
     assert ob is not None and ob.name == cp.OBJETO, ob
     mod = ob.modifiers[0]
     assert mod.type == 'NODES', mod.type
-    for nombre, valor in {"Ancho": ANCHO, "Alto": ALTO, "Grosor": GROSOR, "Margen": MARGEN,
+    for nombre, valor in {"Ancho": ANCHO, "Alto": ALTO, "Grosor": GROSOR,
                           "Puntadas ancho": w, "Puntadas alto": h}.items():
         assert abs(entrada(mod, nombre).value - valor) < 1e-6, nombre
     assert entrada(mod, "Patrón").value == ajustes.imagen
@@ -194,20 +190,16 @@ def comprobar():
     usados = {me.materials[p.material_index].name for p in me.polygons}
     assert usados == {"Esterilla", "Tela funda"}, usados
 
-    entrada(mod, "Ancho").value = 0.10
-    entrada(mod, "Margen").value = 0.50
-    assert sin_nan(malla_evaluada(ob)), "hay NaN con el margen mayor que el cojín"
-    # Margen mayor que el cojín y cojín no cuadrado: el borde sigue en y = 0.
+    # Cojín fino y no cuadrado: el borde sigue en y = 0 y no hay NaN.
     entrada(mod, "Ancho").value = 0.05
     entrada(mod, "Alto").value = 0.45
     malla = malla_evaluada(ob)
     borde = [v.co for v in malla.vertices if abs(v.co.x) > 0.0249 or abs(v.co.z) > 0.2249]
     assert borde, "no hay vértices en el borde"
-    assert all(abs(c.y) < 1e-5 for c in borde), "el borde no está en y = 0 con margen enorme"
-    assert sin_nan(malla), "hay NaN con margen enorme"
+    assert all(abs(c.y) < 1e-5 for c in borde), "el borde no está en y = 0 con cojín fino"
+    assert sin_nan(malla), "hay NaN con cojín fino"
     entrada(mod, "Ancho").value = ANCHO
     entrada(mod, "Alto").value = ALTO
-    entrada(mod, "Margen").value = MARGEN
 
     # Frente abultado: el frente también abomba y el grosor total se mantiene.
     entrada(mod, "Frente abultado").value = True

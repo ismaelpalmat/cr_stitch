@@ -266,7 +266,6 @@ def obtener_grupo():
         ("Ancho", "NodeSocketFloat", 0.40, 0.05),
         ("Alto", "NodeSocketFloat", 0.40, 0.05),
         ("Grosor", "NodeSocketFloat", 0.12, 0.02),
-        ("Margen", "NodeSocketFloat", 0.0, 0.0),
         ("Puntadas ancho", "NodeSocketInt", 100, 1),
         ("Puntadas alto", "NodeSocketInt", 100, 1),
         ("Patrón", "NodeSocketImage", None, None),
@@ -290,18 +289,14 @@ def obtener_grupo():
     e = n.new("NodeGroupInput").outputs
     salida = n.new("NodeGroupOutput")
     mats = obtener_materiales()
-    ancho, alto, grosor, margen = e["Ancho"], e["Alto"], e["Grosor"], e["Margen"]
+    ancho, alto, grosor = e["Ancho"], e["Alto"], e["Grosor"]
     W, H = e["Puntadas ancho"], e["Puntadas alto"]
 
-    s = _m(ng, 'MAXIMUM', _m(ng, 'MINIMUM',
-                              _m(ng, 'DIVIDE', _m(ng, 'SUBTRACT', ancho, _m(ng, 'MULTIPLY', margen, 2.0)), W),
-                              _m(ng, 'DIVIDE', _m(ng, 'SUBTRACT', alto, _m(ng, 'MULTIPLY', margen, 2.0)), H)), 0.0005)
-    mx = _m(ng, 'ROUND', _m(ng, 'DIVIDE', _m(ng, 'SUBTRACT', _m(ng, 'DIVIDE', ancho, s), W), 2.0))
-    my = _m(ng, 'ROUND', _m(ng, 'DIVIDE', _m(ng, 'SUBTRACT', _m(ng, 'DIVIDE', alto, s), H), 2.0))
-    celdas_x = _m(ng, 'ADD', W, _m(ng, 'MULTIPLY', mx, 2.0))
-    celdas_y = _m(ng, 'ADD', H, _m(ng, 'MULTIPLY', my, 2.0))
-    kx = _m(ng, 'DIVIDE', ancho, celdas_x)
-    ky = _m(ng, 'DIVIDE', alto, celdas_y)
+    # El bordado llena toda la cara de la esterilla, de borde a borde (se estira si el patrón no es cuadrado).
+    celdas_x = W
+    celdas_y = H
+    kx = _m(ng, 'DIVIDE', ancho, W)
+    ky = _m(ng, 'DIVIDE', alto, H)
 
     grid = n.new("GeometryNodeMeshGrid")
     l.new(celdas_x, grid.inputs["Size X"])
@@ -452,9 +447,9 @@ def obtener_grupo():
     return ng
 
 
-def tamano_puntada_mm(ancho_cm, alto_cm, margen_cm, w, h):
-    """Tamaño de la puntada en milímetros: la más grande que cabe dejando el margen."""
-    return 10 * max(min((ancho_cm - 2 * margen_cm) / w, (alto_cm - 2 * margen_cm) / h), 0.05)
+def tamano_puntada_mm(ancho_cm, alto_cm, w, h):
+    """Tamaño de la puntada en milímetros: la dimensión más justa del patrón."""
+    return 10 * min(ancho_cm / w, alto_cm / h)
 
 
 def crear_cojin(context):
@@ -462,7 +457,7 @@ def crear_cojin(context):
     imagen = ajustes.imagen
     if imagen is None or imagen.size[0] == 0 or imagen.size[1] == 0:
         raise ValueError("Elige primero la imagen del patrón")
-    mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, ajustes.margen, imagen.size[0], imagen.size[1])
+    mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, imagen.size[0], imagen.size[1])
     if mm < PUNTADA_MINIMA_MM:
         raise ValueError(f"Con este patrón la puntada saldría de {_mm(mm)} mm y el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm. "
                          "Usa un patrón con menos píxeles o un cojín más grande.")
@@ -478,7 +473,6 @@ def crear_cojin(context):
         "Ancho": ajustes.ancho / 100,
         "Alto": ajustes.alto / 100,
         "Grosor": ajustes.grosor / 100,
-        "Margen": ajustes.margen / 100,
         "Puntadas ancho": imagen.size[0],
         "Puntadas alto": imagen.size[1],
         "Patrón": imagen,
@@ -503,7 +497,6 @@ class CojinAjustes(PropertyGroup):
     ancho: FloatProperty(name="Ancho (cm)", default=40.0, min=5.0, max=300.0)
     alto: FloatProperty(name="Alto (cm)", default=40.0, min=5.0, max=300.0)
     grosor: FloatProperty(name="Grosor (cm)", default=12.0, min=2.0, max=60.0)
-    margen: FloatProperty(name="Margen (cm)", default=0.0, min=0.0, max=50.0)
     imagen: PointerProperty(name="Patrón", type=Image)
     color_esterilla: FloatVectorProperty(name="Color esterilla", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     color_funda: FloatVectorProperty(name="Color funda", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
@@ -557,7 +550,6 @@ class COJIN_PT_panel(Panel):
         columna.prop(ajustes, "ancho")
         columna.prop(ajustes, "alto")
         columna.prop(ajustes, "grosor")
-        columna.prop(ajustes, "margen")
         fila = self.layout.row(align=True)
         fila.operator("cojin.cargar_patron", icon='FILEBROWSER')
         fila.label(text=ajustes.imagen.name if ajustes.imagen else "Sin patrón")
@@ -569,7 +561,7 @@ class COJIN_PT_panel(Panel):
             self.layout.prop(ajustes, "color_fondo")
         imagen = ajustes.imagen
         if imagen is not None and imagen.size[0] > 0 and imagen.size[1] > 0:
-            mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, ajustes.margen, imagen.size[0], imagen.size[1])
+            mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, imagen.size[0], imagen.size[1])
             if mm < PUNTADA_MINIMA_MM:
                 self.layout.label(text=f"Puntada: {_mm(mm)} mm, el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm", icon='ERROR')
             else:
