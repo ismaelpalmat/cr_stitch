@@ -318,12 +318,11 @@ def obtener_grupo():
 
     xm = _m(ng, 'MULTIPLY', x, kx)
     ym = _m(ng, 'MULTIPLY', y, ky)
-    # U y V salen del UV del Grid: valen ±1 exactos en el borde, así el borde queda en z = 0.
-    sep_uv = n.new("ShaderNodeSeparateXYZ")
-    l.new(grid.outputs["UV Map"], sep_uv.inputs[0])
+    # U y V salen de la posición en celdas: valen ±1 exactos en el borde, así el borde queda en z = 0.
+    # (El UV del Grid no da 1 exacto en el extremo con algunos anchos, p. ej. 41 o 214 celdas.)
     panza_uv = _m(ng, 'MULTIPLY',
-                  panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["X"], 2.0), 1.0)),
-                  panza(_m(ng, 'SUBTRACT', _m(ng, 'MULTIPLY', sep_uv.outputs["Y"], 2.0), 1.0)))
+                  panza(_m(ng, 'DIVIDE', x, _m(ng, 'MULTIPLY', W, 0.5))),
+                  panza(_m(ng, 'DIVIDE', y, _m(ng, 'MULTIPLY', H, 0.5))))
 
     # Frente plano por defecto (esterilla rígida); si "Frente abultado" está activo, abomba hacia delante.
     mitad = _m(ng, 'MULTIPLY', grosor, 0.5)

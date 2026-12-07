@@ -234,6 +234,12 @@ def comprobar():
     ajustes.color_fondo = (1.0, 1.0, 1.0, 1.0)
     ob = crear(ajustes, fondo, 20, 20, "patron_fondo.png")
     assert len(instancias(ob)[0]) == 36
+
+    # 41 celdas por lado: el UV del Grid no da 1 exacto en el extremo. El borde sigue en y = 0.
+    ob = crear(ajustes, patron_prueba(41, 41), 41, 41, "patron_borde.png")
+    borde = [v.co for v in malla_evaluada(ob).vertices if abs(v.co.x) > 0.2249 or abs(v.co.z) > 0.2249]
+    assert borde, "no hay vértices en el borde"
+    assert all(abs(c.y) < 1e-5 for c in borde), "el borde no está en y = 0 con 41 celdas por lado"
     print("OK")
 
 
