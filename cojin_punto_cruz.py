@@ -28,6 +28,7 @@ ATTR_HILO = "color_hilo"
 ATTR_NORMAL = "normal_cara"
 
 HUESO = (0.85, 0.77, 0.60, 1.0)
+ESTERILLA = (0.92, 0.92, 0.87, 1.0)
 PUNTADA_MINIMA_MM = 5.0
 
 
@@ -239,9 +240,9 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
 def _cruz(arbol, mat):
     """Cruz de dos patas en unidades de celda: la de abajo "/", la de arriba "\"."""
     union = arbol.nodes.new("GeometryNodeJoinGeometry")
-    # Las patas se pasan un poco de la celda (±0.56) para que las cruces vecinas se solapen.
-    arbol.links.new(_pata(arbol, (-0.56, -0.56, 0.0), (0.56, 0.56, 0.0), 0.10, 0.24), union.inputs[0])
-    arbol.links.new(_pata(arbol, (-0.56, 0.56, 0.0), (0.56, -0.56, 0.0), 0.30, 0.44), union.inputs[0])
+    # Las patas se pasan un poco de la celda (±0.62) para que las cruces vecinas se solapen.
+    arbol.links.new(_pata(arbol, (-0.62, -0.62, 0.0), (0.62, 0.62, 0.0), 0.10, 0.24), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.62, 0.62, 0.0), (0.62, -0.62, 0.0), 0.30, 0.44), union.inputs[0])
     suave = arbol.nodes.new("GeometryNodeSetShadeSmooth")
     suave.domain = 'FACE'
     suave.inputs["Shade Smooth"].default_value = True
@@ -265,11 +266,11 @@ def obtener_grupo():
     entradas = [
         ("Ancho", "NodeSocketFloat", 0.40, 0.05),
         ("Alto", "NodeSocketFloat", 0.40, 0.05),
-        ("Grosor", "NodeSocketFloat", 0.12, 0.02),
+        ("Grosor", "NodeSocketFloat", 0.14, 0.02),
         ("Puntadas ancho", "NodeSocketInt", 100, 1),
         ("Puntadas alto", "NodeSocketInt", 100, 1),
         ("Patrón", "NodeSocketImage", None, None),
-        ("Color esterilla", "NodeSocketColor", HUESO, None),
+        ("Color esterilla", "NodeSocketColor", ESTERILLA, None),
         ("Color funda", "NodeSocketColor", HUESO, None),
         ("Ignorar fondo", "NodeSocketBool", False, None),
         ("Color de fondo", "NodeSocketColor", (1.0, 1.0, 1.0, 1.0), None),
@@ -496,9 +497,9 @@ def crear_cojin(context):
 class CojinAjustes(PropertyGroup):
     ancho: FloatProperty(name="Ancho (cm)", default=40.0, min=5.0, max=300.0)
     alto: FloatProperty(name="Alto (cm)", default=40.0, min=5.0, max=300.0)
-    grosor: FloatProperty(name="Grosor (cm)", default=12.0, min=2.0, max=60.0)
+    grosor: FloatProperty(name="Grosor (cm)", default=14.0, min=2.0, max=60.0)
     imagen: PointerProperty(name="Patrón", type=Image)
-    color_esterilla: FloatVectorProperty(name="Color esterilla", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
+    color_esterilla: FloatVectorProperty(name="Color esterilla", subtype='COLOR', size=4, min=0.0, max=1.0, default=ESTERILLA)
     color_funda: FloatVectorProperty(name="Color funda", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     ignorar_fondo: BoolProperty(name="Ignorar fondo", default=False)
     color_fondo: FloatVectorProperty(name="Color de fondo", subtype='COLOR', size=4, min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0))
