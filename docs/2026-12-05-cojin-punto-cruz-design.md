@@ -28,7 +28,7 @@ Referencia visual: `patrones/FATIMA_.png`, foto del cojín real de la tienda (re
 ## Restricciones
 
 - Blender 5.3 en Windows, instalado por Steam. Un solo archivo .py, que se instala como add-on desde Preferencias o se ejecuta desde el editor de texto.
-- Un cojín de 45 cm a 14 count son unas 250 × 250 puntadas (62.500 cruces). Las puntadas van como instancias, nunca como geometría realizada, para que el archivo no pese.
+- Un cojín de 45 cm con puntada de 5 mm son hasta ~84 × 84 puntadas (~7.000 cruces); en cojines grandes de 130 × 130 cm pueden llegar a 250 × 250 (62.500 cruces). Las puntadas van como instancias, nunca como geometría realizada, para que el archivo no pese.
 - La interfaz va en español.
 
 ## Enfoques
@@ -76,7 +76,7 @@ Como en el cojín real, el bordado llega hasta casi el borde: el margen es Aida 
 
 ### Materiales
 
-- **Hilo**: algodón con algo de brillo, color desde la instancia.
+- **Hilo**: lana fina de ~2,5 mm de calibre (mate, con pelusilla/Sheen), color desde la instancia.
 - **Tela Aida**: con la trama y los agujeritos generados en el shader, alineados con la cuadrícula de puntadas.
 - **Tela de funda**: con una trama fina.
 
