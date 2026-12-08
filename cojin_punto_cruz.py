@@ -1,7 +1,7 @@
 """Cojín punto cruz: add-on para Blender 5.3.
 
-Genera cojines bordados en punto cruz, a medida, a partir de una imagen de patrón
-en la que cada píxel es una puntada.
+Genera cojines bordados en punto cruz, a medida, con distribución armónica de
+puntadas, costura de borde y física de tela con relleno interno.
 """
 import math
 
@@ -13,19 +13,27 @@ from bpy_extras.io_utils import ImportHelper
 bl_info = {
     "name": "Cojín punto cruz",
     "author": "Ismael Palma",
-    "version": (1, 0, 0),
+    "version": (1, 3, 0),
     "blender": (5, 3, 0),
     "location": "Vista 3D > Barra lateral > Cojín",
-    "description": "Genera cojines de punto cruz a medida a partir de una imagen de patrón",
+    "description": "Genera cojines de punto cruz a medida con física de tela y costura de borde",
     "category": "Add Mesh",
 }
 
-GRUPO = "Cojín punto cruz"
+GRUPO_BASE = "Cojín base"
+GRUPO_BORDADO = "Cojín bordado"
+MOD_BASE = "Cojín Base"
+MOD_FISICA = "Física Tela"
+MOD_BORDADO = "Cojín Bordado"
 OBJETO = "Cojín punto cruz"
+
 ATTR_UV = "uv_puntada"
+ATTR_FRENTE = "es_frente"
 ATTR_TELA = "color_tela"
 ATTR_HILO = "color_hilo"
 ATTR_NORMAL = "normal_cara"
+ATTR_TANGENTE = "tangente_u"
+ATTR_CELDA = "tam_celda"
 
 HUESO = (0.85, 0.77, 0.60, 1.0)
 ESTERILLA = (0.92, 0.92, 0.87, 1.0)
@@ -55,6 +63,28 @@ def _m(arbol, op, a, b=None, c=None):
     return n.outputs[0]
 
 
+def _vm(arbol, op, a, b=None, escala=None):
+    """Nodo Vector Math; devuelve su primera salida habilitada."""
+    n = arbol.nodes.new("ShaderNodeVectorMath")
+    n.operation = op
+    if a is not None:
+        if isinstance(a, tuple):
+            n.inputs[0].default_value = a
+        else:
+            arbol.links.new(a, n.inputs[0])
+    if b is not None:
+        if isinstance(b, tuple):
+            n.inputs[1].default_value = b
+        else:
+            arbol.links.new(b, n.inputs[1])
+    if escala is not None:
+        if isinstance(escala, (int, float)):
+            n.inputs["Scale"].default_value = escala
+        else:
+            arbol.links.new(escala, n.inputs["Scale"])
+    return next(s for s in n.outputs if s.enabled)
+
+
 def _bool(arbol, op, a, b=None):
     n = arbol.nodes.new("FunctionNodeBooleanMath")
     n.operation = op
@@ -81,15 +111,20 @@ def _azar(arbol, minimo, maximo, semilla):
     n.data_type = 'FLOAT'
     _valor(n.inputs, "Min").default_value = minimo
     _valor(n.inputs, "Max").default_value = maximo
-    arbol.links.new(semilla, n.inputs["Seed"])
+    if isinstance(semilla, (int, float)):
+        n.inputs["Seed"].default_value = int(semilla)
+    else:
+        arbol.links.new(semilla, n.inputs["Seed"])
     return _valor(n.outputs, "Value")
 
 
-def _interruptor(arbol, condicion, falso, verdadero):
+def _interruptor(arbol, condicion, falso, verdadero, tipo='FLOAT'):
     n = arbol.nodes.new("GeometryNodeSwitch")
-    n.input_type = 'FLOAT'
+    n.input_type = tipo
     arbol.links.new(condicion, n.inputs["Switch"])
     for socket, valor in ((_valor(n.inputs, "False"), falso), (_valor(n.inputs, "True"), verdadero)):
+        if valor is None:
+            continue
         if isinstance(valor, (int, float)):
             socket.default_value = valor
         else:
@@ -98,7 +133,7 @@ def _interruptor(arbol, condicion, falso, verdadero):
 
 
 def _srgb_a_lineal(arbol, color):
-    """El nodo Image Texture devuelve el color tal cual está en la imagen (sRGB); lo pasa a lineal."""
+    """El nodo Image Texture devuelve el color en sRGB; lo pasa a lineal."""
     sep = arbol.nodes.new("FunctionNodeSeparateColor")
     arbol.links.new(color, sep.inputs[0])
     comb = arbol.nodes.new("FunctionNodeCombineColor")
@@ -116,8 +151,18 @@ def _atributo(arbol, geo, dominio, tipo, nombre, valor):
     n.data_type = tipo
     n.inputs["Name"].default_value = nombre
     arbol.links.new(geo, n.inputs["Geometry"])
-    arbol.links.new(valor, _valor(n.inputs, "Value"))
+    if isinstance(valor, (int, float, bool)):
+        _valor(n.inputs, "Value").default_value = valor
+    else:
+        arbol.links.new(valor, _valor(n.inputs, "Value"))
     return n.outputs[0]
+
+
+def _leer_atributo(arbol, tipo, nombre):
+    n = arbol.nodes.new("GeometryNodeInputNamedAttribute")
+    n.data_type = tipo
+    n.inputs["Name"].default_value = nombre
+    return n.outputs["Attribute"]
 
 
 def _set_material(arbol, geo, mat):
@@ -155,14 +200,13 @@ def _atributo_material(arbol, nombre, tipo):
 
 def _nodos_esterilla(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.4
-    bsdf.inputs["Sheen Weight"].default_value = 0.1
-    # Plástico liso: sin agujeros visibles entre las puntadas.
+    bsdf.inputs["Roughness"].default_value = 0.45
+    bsdf.inputs["Sheen Weight"].default_value = 0.15
     arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], bsdf.inputs["Base Color"])
     ruido = arbol.nodes.new("ShaderNodeTexNoise")
     ruido.inputs["Scale"].default_value = 400.0
     relieve = arbol.nodes.new("ShaderNodeBump")
-    relieve.inputs["Strength"].default_value = 0.05
+    relieve.inputs["Strength"].default_value = 0.06
     relieve.inputs["Distance"].default_value = 0.0001
     arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
     arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
@@ -171,40 +215,37 @@ def _nodos_esterilla(arbol):
 def _nodos_funda(arbol):
     bsdf = _base_material(arbol)
     bsdf.inputs["Roughness"].default_value = 0.85
-    bsdf.inputs["Sheen Weight"].default_value = 0.3
+    bsdf.inputs["Sheen Weight"].default_value = 0.35
     arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], bsdf.inputs["Base Color"])
     ruido = arbol.nodes.new("ShaderNodeTexNoise")
-    ruido.inputs["Scale"].default_value = 900
+    ruido.inputs["Scale"].default_value = 900.0
     bump = arbol.nodes.new("ShaderNodeBump")
     bump.inputs["Strength"].default_value = 0.15
+    bump.inputs["Distance"].default_value = 0.0002
     arbol.links.new(ruido.outputs["Factor"], bump.inputs["Height"])
     arbol.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 def _nodos_hilo(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.75
+    bsdf.inputs["Roughness"].default_value = 0.82
     bsdf.inputs["Sheen Weight"].default_value = 1.0
-    escala = arbol.nodes.new("ShaderNodeVectorMath")
-    escala.operation = 'SCALE'
     color = _atributo_material(arbol, ATTR_HILO, 'INSTANCER').outputs["Color"]
     azar = arbol.nodes.new("ShaderNodeObjectInfo").outputs["Random"]
-    arbol.links.new(color, escala.inputs[0])
-    arbol.links.new(_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)), escala.inputs["Scale"])
-    arbol.links.new(escala.outputs["Vector"], bsdf.inputs["Base Color"])
+    variacion = _vm(arbol, 'SCALE', color, escala=_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)))
+    arbol.links.new(variacion, bsdf.inputs["Base Color"])
     arbol.links.new(color, bsdf.inputs["Sheen Tint"])
-    # Lanilla: ruido en la normal para que la hebra no parezca una manguera lisa.
     ruido = arbol.nodes.new("ShaderNodeTexNoise")
-    ruido.inputs["Scale"].default_value = 12.0
+    ruido.inputs["Scale"].default_value = 18.0
     relieve = arbol.nodes.new("ShaderNodeBump")
-    relieve.inputs["Strength"].default_value = 1.8
+    relieve.inputs["Strength"].default_value = 0.75
     relieve.inputs["Distance"].default_value = 0.0004
     arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
     arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
 
 
 def _pata(arbol, inicio, fin, pico, hundimiento):
-    """Pata de hilo de `inicio` a `fin`: sube hasta `pico` en el centro y se hunde en los extremos."""
+    """Pata de lana de `inicio` a `fin`: sube hasta `pico` en el centro y se hunde en los extremos."""
     linea = arbol.nodes.new("GeometryNodeCurvePrimitiveLine")
     linea.inputs["Start"].default_value = inicio
     linea.inputs["End"].default_value = fin
@@ -226,11 +267,8 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
     aplastar = arbol.nodes.new("GeometryNodeTransform")
     aplastar.inputs["Scale"].default_value = (1.0, 1.0, 0.78)
     arbol.links.new(tubo.outputs["Mesh"], aplastar.inputs["Geometry"])
-    z = arbol.nodes.new("GeometryNodeInputNamedAttribute")
-    z.data_type = 'FLOAT'
-    z.inputs["Name"].default_value = "z_arco"
     offset = arbol.nodes.new("ShaderNodeCombineXYZ")
-    arbol.links.new(z.outputs["Attribute"], offset.inputs["Z"])
+    arbol.links.new(_leer_atributo(arbol, 'FLOAT', "z_arco"), offset.inputs["Z"])
     desplazar = arbol.nodes.new("GeometryNodeSetPosition")
     arbol.links.new(aplastar.outputs[0], desplazar.inputs["Geometry"])
     arbol.links.new(offset.outputs[0], desplazar.inputs["Offset"])
@@ -240,7 +278,6 @@ def _pata(arbol, inicio, fin, pico, hundimiento):
 def _cruz(arbol, mat):
     """Cruz de dos patas en unidades de celda: la de abajo "/", la de arriba "\"."""
     union = arbol.nodes.new("GeometryNodeJoinGeometry")
-    # Las patas se pasan un poco de la celda (±0.62) para que las cruces vecinas se solapen.
     arbol.links.new(_pata(arbol, (-0.62, -0.62, 0.0), (0.62, 0.62, 0.0), 0.10, 0.24), union.inputs[0])
     arbol.links.new(_pata(arbol, (-0.62, 0.62, 0.0), (0.62, -0.62, 0.0), 0.30, 0.44), union.inputs[0])
     suave = arbol.nodes.new("GeometryNodeSetShadeSmooth")
@@ -258,25 +295,7 @@ def obtener_materiales():
     }
 
 
-def obtener_grupo():
-    if GRUPO in bpy.data.node_groups:
-        return bpy.data.node_groups[GRUPO]
-    ng = bpy.data.node_groups.new(GRUPO, "GeometryNodeTree")
-    ng.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
-    entradas = [
-        ("Ancho", "NodeSocketFloat", 0.40, 0.05),
-        ("Alto", "NodeSocketFloat", 0.40, 0.05),
-        ("Grosor", "NodeSocketFloat", 0.14, 0.02),
-        ("Puntadas ancho", "NodeSocketInt", 100, 1),
-        ("Puntadas alto", "NodeSocketInt", 100, 1),
-        ("Patrón", "NodeSocketImage", None, None),
-        ("Color esterilla", "NodeSocketColor", ESTERILLA, None),
-        ("Color funda", "NodeSocketColor", HUESO, None),
-        ("Ignorar fondo", "NodeSocketBool", False, None),
-        ("Color de fondo", "NodeSocketColor", (1.0, 1.0, 1.0, 1.0), None),
-        ("Semilla", "NodeSocketInt", 0, 0),
-        ("Frente abultado", "NodeSocketBool", False, None),
-    ]
+def _crear_entradas(ng, entradas):
     for nombre, tipo, defecto, minimo in entradas:
         s = ng.interface.new_socket(name=nombre, in_out='INPUT', socket_type=tipo)
         if defecto is not None:
@@ -286,6 +305,53 @@ def obtener_grupo():
         if tipo == "NodeSocketFloat":
             s.subtype = 'DISTANCE'
 
+
+def _superficie_cojin(ng, malla, tx, ty, semi_ancho, semi_alto, flecha_z):
+    """Deforma una cara del cojín con panza rellena y reparto armónico de celdas por longitud de arco."""
+    alpha_x = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', _m(ng, 'DIVIDE', flecha_z, semi_ancho), 1.05), 0.55)
+    alpha_y = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', _m(ng, 'DIVIDE', flecha_z, semi_alto), 1.05), 0.55)
+
+    def redistribuir(t, alpha):
+        lineal = _m(ng, 'MULTIPLY', _m(ng, 'SUBTRACT', 1.0, alpha), t)
+        seno = _m(ng, 'MULTIPLY', alpha, _m(ng, 'SINE', _m(ng, 'MULTIPLY', t, math.pi * 0.5)))
+        return _m(ng, 'ADD', lineal, seno)
+
+    ux = redistribuir(tx, alpha_x)
+    uy = redistribuir(ty, alpha_y)
+
+    def perfil_relleno(u):
+        base = _m(ng, 'MAXIMUM', _m(ng, 'SUBTRACT', 1.0, _m(ng, 'MULTIPLY', u, u)), 0.0)
+        return _m(ng, 'POWER', base, 0.48)
+
+    panza = _m(ng, 'MULTIPLY', perfil_relleno(ux), perfil_relleno(uy))
+    pos = ng.nodes.new("ShaderNodeCombineXYZ")
+    ng.links.new(_m(ng, 'MULTIPLY', ux, semi_ancho), pos.inputs["X"])
+    ng.links.new(_m(ng, 'MULTIPLY', uy, semi_alto), pos.inputs["Y"])
+    ng.links.new(_m(ng, 'MULTIPLY', flecha_z, panza), pos.inputs["Z"])
+
+    setp = ng.nodes.new("GeometryNodeSetPosition")
+    ng.links.new(malla, setp.inputs["Geometry"])
+    ng.links.new(pos.outputs[0], setp.inputs["Position"])
+    return setp.outputs[0]
+
+
+def obtener_grupo_base():
+    """Modificador 1: funda cerrada (frente + dorso soldados) lista para simular física Cloth."""
+    if GRUPO_BASE in bpy.data.node_groups:
+        return bpy.data.node_groups[GRUPO_BASE]
+    ng = bpy.data.node_groups.new(GRUPO_BASE, "GeometryNodeTree")
+    ng.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    _crear_entradas(ng, [
+        ("Ancho", "NodeSocketFloat", 0.40, 0.05),
+        ("Alto", "NodeSocketFloat", 0.40, 0.05),
+        ("Grosor", "NodeSocketFloat", 0.18, 0.02),
+        ("Puntadas ancho", "NodeSocketInt", 80, 1),
+        ("Puntadas alto", "NodeSocketInt", 80, 1),
+        ("Color esterilla", "NodeSocketColor", ESTERILLA, None),
+        ("Color funda", "NodeSocketColor", HUESO, None),
+        ("Frente abultado", "NodeSocketBool", True, None),
+    ])
+
     n, l = ng.nodes, ng.links
     e = n.new("NodeGroupInput").outputs
     salida = n.new("NodeGroupOutput")
@@ -293,17 +359,11 @@ def obtener_grupo():
     ancho, alto, grosor = e["Ancho"], e["Alto"], e["Grosor"]
     W, H = e["Puntadas ancho"], e["Puntadas alto"]
 
-    # El bordado llena toda la cara de la esterilla, de borde a borde (se estira si el patrón no es cuadrado).
-    celdas_x = W
-    celdas_y = H
-    kx = _m(ng, 'DIVIDE', ancho, W)
-    ky = _m(ng, 'DIVIDE', alto, H)
-
     grid = n.new("GeometryNodeMeshGrid")
-    l.new(celdas_x, grid.inputs["Size X"])
-    l.new(celdas_y, grid.inputs["Size Y"])
-    l.new(_m(ng, 'ADD', celdas_x, 1.0), grid.inputs["Vertices X"])
-    l.new(_m(ng, 'ADD', celdas_y, 1.0), grid.inputs["Vertices Y"])
+    l.new(W, grid.inputs["Size X"])
+    l.new(H, grid.inputs["Size Y"])
+    l.new(_m(ng, 'ADD', W, 1.0), grid.inputs["Vertices X"])
+    l.new(_m(ng, 'ADD', H, 1.0), grid.inputs["Vertices Y"])
 
     sep = n.new("ShaderNodeSeparateXYZ")
     l.new(n.new("GeometryNodeInputPosition").outputs[0], sep.inputs[0])
@@ -313,107 +373,29 @@ def obtener_grupo():
     l.new(_m(ng, 'ADD', y, _m(ng, 'MULTIPLY', H, 0.5)), uv.inputs["Y"])
     malla = _atributo(ng, grid.outputs["Mesh"], 'POINT', 'FLOAT_VECTOR', ATTR_UV, uv.outputs[0])
 
-    def panza(t):
-        return _m(ng, 'POWER', _m(ng, 'MAXIMUM', _m(ng, 'SUBTRACT', 1.0, _m(ng, 'POWER', _m(ng, 'ABSOLUTE', t), 3.0)), 0.0), 1.0 / 3.0)
+    semi_ancho = _m(ng, 'MULTIPLY', ancho, 0.5)
+    semi_alto = _m(ng, 'MULTIPLY', alto, 0.5)
+    tx = _m(ng, 'DIVIDE', x, _m(ng, 'MULTIPLY', W, 0.5))
+    ty = _m(ng, 'DIVIDE', y, _m(ng, 'MULTIPLY', H, 0.5))
 
-    xm = _m(ng, 'MULTIPLY', x, kx)
-    ym = _m(ng, 'MULTIPLY', y, ky)
-    # U y V salen de la posición en celdas: valen ±1 exactos en el borde, así el borde queda en z = 0.
-    # (El UV del Grid no da 1 exacto en el extremo con algunos anchos, p. ej. 41 o 214 celdas.)
-    panza_uv = _m(ng, 'MULTIPLY',
-                  panza(_m(ng, 'DIVIDE', x, _m(ng, 'MULTIPLY', W, 0.5))),
-                  panza(_m(ng, 'DIVIDE', y, _m(ng, 'MULTIPLY', H, 0.5))))
-
-    # Frente plano por defecto (esterilla rígida); si "Frente abultado" está activo, abomba hacia delante.
+    # Frente (ATTR_FRENTE = 1.0).
     mitad = _m(ng, 'MULTIPLY', grosor, 0.5)
     grosor_frente = _interruptor(ng, e["Frente abultado"], 0.0, mitad)
-    z_frente = _m(ng, 'MULTIPLY', grosor_frente, panza_uv)
-    pos_frente = n.new("ShaderNodeCombineXYZ")
-    l.new(xm, pos_frente.inputs["X"])
-    l.new(ym, pos_frente.inputs["Y"])
-    l.new(z_frente, pos_frente.inputs["Z"])
-    setp = n.new("GeometryNodeSetPosition")
-    l.new(malla, setp.inputs["Geometry"])
-    l.new(pos_frente.outputs[0], setp.inputs["Position"])
-
-    frente = _atributo(ng, setp.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color esterilla"])
-    frente = _atributo(ng, frente, 'FACE', 'FLOAT_VECTOR', ATTR_NORMAL, n.new("GeometryNodeInputNormal").outputs["Normal"])
+    frente_geo = _superficie_cojin(ng, malla, tx, ty, semi_ancho, semi_alto, grosor_frente)
+    frente = _atributo(ng, frente_geo, 'FACE', 'FLOAT', ATTR_FRENTE, 1.0)
+    frente = _atributo(ng, frente, 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color esterilla"])
     frente = _set_material(ng, frente, mats["esterilla"])
 
-    puntos = n.new("GeometryNodeMeshToPoints")
-    puntos.mode = 'FACES'
-    l.new(frente, puntos.inputs["Mesh"])
-    sep_p = n.new("ShaderNodeSeparateXYZ")
-    l.new(n.new("GeometryNodeInputPosition").outputs[0], sep_p.inputs[0])
-    u = _m(ng, 'ADD', _m(ng, 'DIVIDE', sep_p.outputs["X"], kx), _m(ng, 'MULTIPLY', W, 0.5))
-    v = _m(ng, 'ADD', _m(ng, 'DIVIDE', sep_p.outputs["Y"], ky), _m(ng, 'MULTIPLY', H, 0.5))
-    coord = n.new("ShaderNodeCombineXYZ")
-    l.new(_m(ng, 'DIVIDE', u, W), coord.inputs["X"])
-    l.new(_m(ng, 'DIVIDE', v, H), coord.inputs["Y"])
-    imagen = n.new("GeometryNodeImageTexture")
-    imagen.interpolation = 'Closest'
-    imagen.extension = 'CLIP'
-    l.new(e["Patrón"], imagen.inputs["Image"])
-    l.new(coord.outputs[0], imagen.inputs["Vector"])
-    color = _srgb_a_lineal(ng, imagen.outputs["Color"])
-    puntos = _atributo(ng, puntos.outputs["Points"], 'POINT', 'FLOAT_COLOR', ATTR_HILO, color)
-
-    distancia = n.new("ShaderNodeVectorMath")
-    distancia.operation = 'DISTANCE'
-    l.new(color, distancia.inputs[0])
-    l.new(e["Color de fondo"], distancia.inputs[1])
-    es_fondo = _bool(ng, 'AND', e["Ignorar fondo"], _cmp(ng, 'LESS_THAN', distancia.outputs["Value"], 0.05))
-    seleccion = _bool(ng, 'AND', _cmp(ng, 'GREATER_EQUAL', u, 0.0), _cmp(ng, 'LESS_EQUAL', u, W))
-    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_EQUAL', v, 0.0))
-    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'LESS_EQUAL', v, H))
-    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_THAN', imagen.outputs["Alpha"], 0.5))
-    seleccion = _bool(ng, 'AND', seleccion, _bool(ng, 'NOT', es_fondo))
-
-    normal = n.new("GeometryNodeInputNamedAttribute")
-    normal.data_type = 'FLOAT_VECTOR'
-    normal.inputs["Name"].default_value = ATTR_NORMAL
-    alinear = n.new("FunctionNodeAlignRotationToVector")
-    alinear.axis = 'Z'
-    l.new(normal.outputs["Attribute"], alinear.inputs["Vector"])
-    eje = n.new("FunctionNodeAxisAngleToRotation")
-    eje.inputs["Axis"].default_value = (0.0, 0.0, 1.0)
-    l.new(_azar(ng, -0.09, 0.09, e["Semilla"]), eje.inputs["Angle"])
-    rotar = n.new("FunctionNodeRotateRotation")
-    rotar.rotation_space = 'LOCAL'
-    l.new(alinear.outputs[0], rotar.inputs["Rotation"])
-    l.new(eje.outputs[0], rotar.inputs["Rotate By"])
-    celda = n.new("ShaderNodeCombineXYZ")
-    l.new(kx, celda.inputs["X"])
-    l.new(ky, celda.inputs["Y"])
-    # La puntada queda más alta (relieve) cuando el cojín va abultado.
-    alto = _m(ng, 'MULTIPLY', _m(ng, 'ADD', kx, ky), 0.5)
-    l.new(_m(ng, 'MULTIPLY', alto, _interruptor(ng, e["Frente abultado"], 1.0, 1.7)), celda.inputs["Z"])
-    escala = n.new("ShaderNodeVectorMath")
-    escala.operation = 'SCALE'
-    l.new(celda.outputs[0], escala.inputs[0])
-    l.new(_azar(ng, 0.95, 1.05, _m(ng, 'ADD', e["Semilla"], 1.0)), escala.inputs["Scale"])
-    puntadas = n.new("GeometryNodeInstanceOnPoints")
-    l.new(puntos, puntadas.inputs["Points"])
-    l.new(seleccion, puntadas.inputs["Selection"])
-    l.new(_cruz(ng, mats["hilo"]), puntadas.inputs["Instance"])
-    l.new(rotar.outputs[0], puntadas.inputs["Rotation"])
-    l.new(escala.outputs[0], puntadas.inputs["Scale"])
-
-    # Dorso: la funda abomba hacia atrás con el grosor que no ocupa el frente.
+    # Dorso (ATTR_FRENTE = 0.0).
     grosor_dorso = _m(ng, 'SUBTRACT', grosor, grosor_frente)
-    z_dorso = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', grosor_dorso, -1.0), panza_uv)
-    pos_dorso = n.new("ShaderNodeCombineXYZ")
-    l.new(xm, pos_dorso.inputs["X"])
-    l.new(ym, pos_dorso.inputs["Y"])
-    l.new(z_dorso, pos_dorso.inputs["Z"])
-    dorso_geo = n.new("GeometryNodeSetPosition")
-    l.new(malla, dorso_geo.inputs["Geometry"])
-    l.new(pos_dorso.outputs[0], dorso_geo.inputs["Position"])
+    dorso_geo = _superficie_cojin(ng, malla, tx, ty, semi_ancho, semi_alto, _m(ng, 'MULTIPLY', grosor_dorso, -1.0))
     girar_caras = n.new("GeometryNodeFlipFaces")
-    l.new(dorso_geo.outputs[0], girar_caras.inputs["Mesh"])
-    dorso = _atributo(ng, girar_caras.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color funda"])
+    l.new(dorso_geo, girar_caras.inputs["Mesh"])
+    dorso = _atributo(ng, girar_caras.outputs[0], 'FACE', 'FLOAT', ATTR_FRENTE, 0.0)
+    dorso = _atributo(ng, dorso, 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color funda"])
     dorso = _set_material(ng, dorso, mats["funda"])
 
+    # Unión cerrada de frente y dorso, orientada de pie mirando hacia -Y.
     union = n.new("GeometryNodeJoinGeometry")
     l.new(frente, union.inputs[0])
     l.new(dorso, union.inputs[0])
@@ -425,31 +407,221 @@ def obtener_grupo():
     suave.inputs["Shade Smooth"].default_value = True
     l.new(soldar.outputs[0], suave.inputs["Mesh"])
     angulo = n.new("GeometryNodeInputMeshEdgeAngle")
-    menor = n.new("FunctionNodeCompare")
-    menor.data_type = 'FLOAT'
-    menor.operation = 'LESS_THAN'
-    l.new(angulo.outputs["Unsigned Angle"], _valor(menor.inputs, "A"))
-    _valor(menor.inputs, "B").default_value = 1.0
+    menor = _cmp(ng, 'LESS_THAN', angulo.outputs["Unsigned Angle"], 1.0)
     aristas = n.new("GeometryNodeSetShadeSmooth")
     aristas.domain = 'EDGE'
     l.new(suave.outputs[0], aristas.inputs["Mesh"])
-    l.new(menor.outputs[0], aristas.inputs["Shade Smooth"])
+    l.new(menor, aristas.inputs["Shade Smooth"])
 
     euler = n.new("FunctionNodeEulerToRotation")
     euler.inputs["Euler"].default_value = (math.pi / 2, 0.0, 0.0)
-    todo = n.new("GeometryNodeJoinGeometry")
-    l.new(aristas.outputs[0], todo.inputs[0])
-    l.new(puntadas.outputs[0], todo.inputs[0])
     girar = n.new("GeometryNodeTransform")
-    l.new(todo.outputs[0], girar.inputs["Geometry"])
+    l.new(aristas.outputs[0], girar.inputs["Geometry"])
     l.new(euler.outputs[0], girar.inputs["Rotation"])
     l.new(girar.outputs[0], salida.inputs[0])
     return ng
 
 
+def _pos_esquina_cara(arbol, orden_esquina):
+    """Posición 3D del vértice `orden_esquina` (0..3) de cada cara cuadriculada."""
+    esquina = arbol.nodes.new("GeometryNodeCornersOfFace")
+    esquina.inputs["Sort Index"].default_value = orden_esquina
+    vertice = arbol.nodes.new("GeometryNodeVertexOfCorner")
+    arbol.links.new(esquina.outputs["Corner Index"], vertice.inputs["Corner Index"])
+    eval_pos = arbol.nodes.new("GeometryNodeFieldAtIndex")
+    eval_pos.domain = 'POINT'
+    eval_pos.data_type = 'FLOAT_VECTOR'
+    arbol.links.new(vertice.outputs["Vertex Index"], eval_pos.inputs["Index"])
+    arbol.links.new(arbol.nodes.new("GeometryNodeInputPosition").outputs[0], _valor(eval_pos.inputs, "Value"))
+    return _valor(eval_pos.outputs, "Value")
+
+
+def obtener_grupo_bordado():
+    """Modificador 3: lee la malla deformada por Cloth, instancia puntadas y crea la costura."""
+    if GRUPO_BORDADO in bpy.data.node_groups:
+        return bpy.data.node_groups[GRUPO_BORDADO]
+    ng = bpy.data.node_groups.new(GRUPO_BORDADO, "GeometryNodeTree")
+    ng.interface.new_socket(name="Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
+    ng.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    _crear_entradas(ng, [
+        ("Puntadas ancho", "NodeSocketInt", 80, 1),
+        ("Puntadas alto", "NodeSocketInt", 80, 1),
+        ("Patrón", "NodeSocketImage", None, None),
+        ("Ignorar fondo", "NodeSocketBool", False, None),
+        ("Color de fondo", "NodeSocketColor", (1.0, 1.0, 1.0, 1.0), None),
+        ("Grosor costura", "NodeSocketFloat", 0.0025, 0.0),
+        ("Color funda", "NodeSocketColor", HUESO, None),
+        ("Semilla", "NodeSocketInt", 0, 0),
+        ("Frente abultado", "NodeSocketBool", True, None),
+    ])
+
+    n, l = ng.nodes, ng.links
+    e = n.new("NodeGroupInput").outputs
+    salida = n.new("NodeGroupOutput")
+    mats = obtener_materiales()
+    cuerpo = e["Geometry"]
+    W, H = e["Puntadas ancho"], e["Puntadas alto"]
+
+    # 1. Separar caras del frente (es_frente > 0.5) y capturar normal, tangente U y tamaño local de celda.
+    es_frente = _leer_atributo(ng, 'FLOAT', ATTR_FRENTE)
+    sep_frente = n.new("GeometryNodeSeparateGeometry")
+    sep_frente.domain = 'FACE'
+    l.new(cuerpo, sep_frente.inputs["Geometry"])
+    l.new(_cmp(ng, 'GREATER_THAN', es_frente, 0.5), sep_frente.inputs["Selection"])
+
+    p0 = _pos_esquina_cara(ng, 0)
+    p1 = _pos_esquina_cara(ng, 1)
+    p2 = _pos_esquina_cara(ng, 2)
+    p3 = _pos_esquina_cara(ng, 3)
+    vec_u = _vm(ng, 'SCALE', _vm(ng, 'ADD', _vm(ng, 'SUBTRACT', p1, p0), _vm(ng, 'SUBTRACT', p2, p3)), escala=0.5)
+    vec_v = _vm(ng, 'SCALE', _vm(ng, 'ADD', _vm(ng, 'SUBTRACT', p3, p0), _vm(ng, 'SUBTRACT', p2, p1)), escala=0.5)
+    kx_local = _vm(ng, 'LENGTH', vec_u)
+    ky_local = _vm(ng, 'LENGTH', vec_v)
+    kz_local = _m(ng, 'MULTIPLY', _m(ng, 'ADD', kx_local, ky_local), 0.5)
+    tam_celda = n.new("ShaderNodeCombineXYZ")
+    l.new(kx_local, tam_celda.inputs["X"])
+    l.new(ky_local, tam_celda.inputs["Y"])
+    l.new(_m(ng, 'MULTIPLY', kz_local, _interruptor(ng, e["Frente abultado"], 1.0, 1.15)), tam_celda.inputs["Z"])
+
+    frente_datos = _atributo(ng, sep_frente.outputs["Selection"], 'FACE', 'FLOAT_VECTOR', ATTR_NORMAL, n.new("GeometryNodeInputNormal").outputs["Normal"])
+    frente_datos = _atributo(ng, frente_datos, 'FACE', 'FLOAT_VECTOR', ATTR_TANGENTE, vec_u)
+    frente_datos = _atributo(ng, frente_datos, 'FACE', 'FLOAT_VECTOR', ATTR_CELDA, tam_celda.outputs[0])
+
+    # 2. Convertir cada cara del frente a punto y muestrear el patrón en su UV anclado.
+    puntos = n.new("GeometryNodeMeshToPoints")
+    puntos.mode = 'FACES'
+    l.new(frente_datos, puntos.inputs["Mesh"])
+
+    sep_uv = n.new("ShaderNodeSeparateXYZ")
+    l.new(_leer_atributo(ng, 'FLOAT_VECTOR', ATTR_UV), sep_uv.inputs[0])
+    u, v = sep_uv.outputs["X"], sep_uv.outputs["Y"]
+    coord = n.new("ShaderNodeCombineXYZ")
+    l.new(_m(ng, 'DIVIDE', u, W), coord.inputs["X"])
+    l.new(_m(ng, 'DIVIDE', v, H), coord.inputs["Y"])
+
+    imagen = n.new("GeometryNodeImageTexture")
+    imagen.interpolation = 'Closest'
+    imagen.extension = 'CLIP'
+    l.new(e["Patrón"], imagen.inputs["Image"])
+    l.new(coord.outputs[0], imagen.inputs["Vector"])
+    color = _srgb_a_lineal(ng, imagen.outputs["Color"])
+    puntos_color = _atributo(ng, puntos.outputs["Points"], 'POINT', 'FLOAT_COLOR', ATTR_HILO, color)
+
+    dist_fondo = _vm(ng, 'DISTANCE', color, e["Color de fondo"])
+    es_fondo = _bool(ng, 'AND', e["Ignorar fondo"], _cmp(ng, 'LESS_THAN', dist_fondo, 0.05))
+    seleccion = _bool(ng, 'AND', _cmp(ng, 'GREATER_EQUAL', u, 0.0), _cmp(ng, 'LESS_EQUAL', u, W))
+    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_EQUAL', v, 0.0))
+    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'LESS_EQUAL', v, H))
+    seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_THAN', imagen.outputs["Alpha"], 0.5))
+    seleccion = _bool(ng, 'AND', seleccion, _bool(ng, 'NOT', es_fondo))
+
+    # 3. Orientar Z a la normal y X a la tangente U de la tela para que no giren al caer el cojín.
+    alinear_z = n.new("FunctionNodeAlignRotationToVector")
+    alinear_z.axis = 'Z'
+    l.new(_leer_atributo(ng, 'FLOAT_VECTOR', ATTR_NORMAL), alinear_z.inputs["Vector"])
+
+    alinear_x = n.new("FunctionNodeAlignRotationToVector")
+    alinear_x.axis = 'X'
+    if hasattr(alinear_x, "pivot_axis"):
+        alinear_x.pivot_axis = 'Z'
+    if "Rotation" in alinear_x.inputs:
+        l.new(alinear_z.outputs[0], alinear_x.inputs["Rotation"])
+    l.new(_leer_atributo(ng, 'FLOAT_VECTOR', ATTR_TANGENTE), alinear_x.inputs["Vector"])
+
+    eje = n.new("FunctionNodeAxisAngleToRotation")
+    eje.inputs["Axis"].default_value = (0.0, 0.0, 1.0)
+    l.new(_azar(ng, -0.09, 0.09, e["Semilla"]), eje.inputs["Angle"])
+    rotar = n.new("FunctionNodeRotateRotation")
+    rotar.rotation_space = 'LOCAL'
+    l.new(alinear_x.outputs[0], rotar.inputs["Rotation"])
+    l.new(eje.outputs[0], rotar.inputs["Rotate By"])
+
+    escala = _vm(ng, 'SCALE', _leer_atributo(ng, 'FLOAT_VECTOR', ATTR_CELDA),
+                 escala=_azar(ng, 0.95, 1.05, _m(ng, 'ADD', e["Semilla"], 1.0)))
+
+    puntadas = n.new("GeometryNodeInstanceOnPoints")
+    l.new(puntos_color, puntadas.inputs["Points"])
+    l.new(seleccion, puntadas.inputs["Selection"])
+    l.new(_cruz(ng, mats["hilo"]), puntadas.inputs["Instance"])
+    l.new(rotar.outputs[0], puntadas.inputs["Rotation"])
+    l.new(escala, puntadas.inputs["Scale"])
+
+    # 4. Costura / ribete perimetral: aristas compartidas entre frente (1.0) y dorso (0.0) -> promedio 0.5.
+    es_borde = _bool(ng, 'AND',
+                     _cmp(ng, 'GREATER_THAN', es_frente, 0.1),
+                     _cmp(ng, 'LESS_THAN', es_frente, 0.9))
+    sep_borde = n.new("GeometryNodeSeparateGeometry")
+    sep_borde.domain = 'EDGE'
+    l.new(cuerpo, sep_borde.inputs["Geometry"])
+    l.new(es_borde, sep_borde.inputs["Selection"])
+
+    a_curva = n.new("GeometryNodeMeshToCurve")
+    l.new(sep_borde.outputs["Selection"], a_curva.inputs["Mesh"])
+    perfil_costura = n.new("GeometryNodeCurvePrimitiveCircle")
+    perfil_costura.inputs["Resolution"].default_value = 8
+    l.new(e["Grosor costura"], perfil_costura.inputs["Radius"])
+
+    tubo_costura = n.new("GeometryNodeCurveToMesh")
+    tubo_costura.inputs["Fill Caps"].default_value = False
+    l.new(a_curva.outputs["Curve"], tubo_costura.inputs["Curve"])
+    l.new(perfil_costura.outputs["Curve"], tubo_costura.inputs["Profile Curve"])
+
+    suave_costura = n.new("GeometryNodeSetShadeSmooth")
+    suave_costura.domain = 'FACE'
+    suave_costura.inputs["Shade Smooth"].default_value = True
+    l.new(tubo_costura.outputs["Mesh"], suave_costura.inputs["Mesh"])
+    costura = _atributo(ng, suave_costura.outputs[0], 'FACE', 'FLOAT_COLOR', ATTR_TELA, e["Color funda"])
+    costura = _set_material(ng, costura, mats["funda"])
+    costura_final = _interruptor(ng, _cmp(ng, 'GREATER_THAN', e["Grosor costura"], 0.00001), None, costura, tipo='GEOMETRY')
+
+    # 5. Unir funda deformada + cordón de costura + instancias de puntadas.
+    todo = n.new("GeometryNodeJoinGeometry")
+    l.new(cuerpo, todo.inputs[0])
+    l.new(costura_final, todo.inputs[0])
+    l.new(puntadas.outputs[0], todo.inputs[0])
+    l.new(todo.outputs[0], salida.inputs[0])
+    return ng
+
+
 def tamano_puntada_mm(ancho_cm, alto_cm, w, h):
     """Tamaño de la puntada en milímetros: la dimensión más justa del patrón."""
-    return 10 * min(ancho_cm / w, alto_cm / h)
+    return 10.0 * min(ancho_cm / w, alto_cm / h)
+
+
+def _fijar_entradas(mod, grupo, valores):
+    for item in grupo.interface.items_tree:
+        if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name in valores:
+            getattr(mod.properties.inputs, item.identifier).value = valores[item.name]
+
+
+def _set_si_existe(obj, attr, val):
+    if hasattr(obj, attr):
+        setattr(obj, attr, val)
+
+
+def _configurar_cloth(mod_cloth, activo):
+    s = mod_cloth.settings
+    _set_si_existe(s, "quality", 5)
+    _set_si_existe(s, "mass", 0.0005)
+    _set_si_existe(s, "tension_stiffness", 60.0)
+    _set_si_existe(s, "compression_stiffness", 60.0)
+    _set_si_existe(s, "shear_stiffness", 40.0)
+    _set_si_existe(s, "bending_stiffness", 25.0)
+    _set_si_existe(s, "bending_damping", 5.0)
+    _set_si_existe(s, "use_internal_springs", True)
+    _set_si_existe(s, "internal_tension_stiffness", 1.5)
+    _set_si_existe(s, "internal_compression_stiffness", 1.5)
+    _set_si_existe(s, "use_pressure", True)
+    _set_si_existe(s, "uniform_pressure_force", 1.8)
+    _set_si_existe(s, "use_pressure_volume", True)
+    _set_si_existe(s, "pressure_factor", 1.0)
+
+    c = mod_cloth.collision_settings
+    _set_si_existe(c, "use_self_collision", False)
+    _set_si_existe(c, "distance_min", 0.005)
+
+    mod_cloth.show_viewport = activo
+    mod_cloth.show_render = activo
 
 
 def crear_cojin(context):
@@ -459,50 +631,91 @@ def crear_cojin(context):
         raise ValueError("Elige primero la imagen del patrón")
     mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, imagen.size[0], imagen.size[1])
     if mm < PUNTADA_MINIMA_MM:
-        raise ValueError(f"Con este patrón la puntada saldría de {_mm(mm)} mm y el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm. "
-                         "Usa un patrón con menos píxeles o un cojín más grande.")
+        raise ValueError(
+            f"Con este patrón la puntada saldría de {_mm(mm)} mm y el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm. "
+            "Usa un patrón con menos píxeles o un cojín más grande."
+        )
     if imagen.packed_file is None:
         imagen.pack()
-    grupo = obtener_grupo()
+
+    grupo_base = obtener_grupo_base()
+    grupo_bordado = obtener_grupo_bordado()
+
     ob = bpy.data.objects.new(OBJETO, bpy.data.meshes.new(OBJETO))
     ob.location = context.scene.cursor.location
     context.scene.collection.objects.link(ob)
-    mod = ob.modifiers.new(GRUPO, 'NODES')
-    mod.node_group = grupo
-    valores = {
-        "Ancho": ajustes.ancho / 100,
-        "Alto": ajustes.alto / 100,
-        "Grosor": ajustes.grosor / 100,
+
+    # 1. Geometría base cerrada
+    mod_base = ob.modifiers.new(MOD_BASE, 'NODES')
+    mod_base.node_group = grupo_base
+    _fijar_entradas(mod_base, grupo_base, {
+        "Ancho": ajustes.ancho / 100.0,
+        "Alto": ajustes.alto / 100.0,
+        "Grosor": ajustes.grosor / 100.0,
+        "Puntadas ancho": imagen.size[0],
+        "Puntadas alto": imagen.size[1],
+        "Color esterilla": ajustes.color_esterilla,
+        "Color funda": ajustes.color_funda,
+        "Frente abultado": ajustes.frente_abultado,
+    })
+
+    # 2. Física de tela con relleno interno y presión
+    mod_fisica = ob.modifiers.new(MOD_FISICA, 'CLOTH')
+    _configurar_cloth(mod_fisica, ajustes.usar_fisica)
+
+    # 3. Bordado instanciado + cordón de costura sobre la malla deformada
+    mod_bordado = ob.modifiers.new(MOD_BORDADO, 'NODES')
+    mod_bordado.node_group = grupo_bordado
+    _fijar_entradas(mod_bordado, grupo_bordado, {
         "Puntadas ancho": imagen.size[0],
         "Puntadas alto": imagen.size[1],
         "Patrón": imagen,
-        "Color esterilla": ajustes.color_esterilla,
-        "Color funda": ajustes.color_funda,
         "Ignorar fondo": ajustes.ignorar_fondo,
         "Color de fondo": ajustes.color_fondo,
+        "Grosor costura": ajustes.grosor_costura / 1000.0,
+        "Color funda": ajustes.color_funda,
         "Semilla": 0,
         "Frente abultado": ajustes.frente_abultado,
-    }
-    for item in grupo.interface.items_tree:
-        if item.item_type == 'SOCKET' and item.in_out == 'INPUT' and item.name in valores:
-            getattr(mod.properties.inputs, item.identifier).value = valores[item.name]
-    for o in context.view_layer.objects:
+    })
+
+    for o in list(context.selected_objects):
         o.select_set(False)
     ob.select_set(True)
     context.view_layer.objects.active = ob
     return ob
 
 
+def _actualizar_fisica(self, context):
+    ob = context.active_object
+    if ob is not None and MOD_FISICA in ob.modifiers:
+        mod = ob.modifiers[MOD_FISICA]
+        mod.show_viewport = self.usar_fisica
+        mod.show_render = self.usar_fisica
+
+
 class CojinAjustes(PropertyGroup):
     ancho: FloatProperty(name="Ancho (cm)", default=40.0, min=5.0, max=300.0)
     alto: FloatProperty(name="Alto (cm)", default=40.0, min=5.0, max=300.0)
-    grosor: FloatProperty(name="Grosor (cm)", default=14.0, min=2.0, max=60.0)
+    grosor: FloatProperty(name="Grosor (cm)", default=18.0, min=2.0, max=60.0)
+    grosor_costura: FloatProperty(
+        name="Costura borde (mm)",
+        default=2.5,
+        min=0.0,
+        max=15.0,
+        description="Radio del cordón de costura en el borde (0 para costura plana)",
+    )
     imagen: PointerProperty(name="Patrón", type=Image)
     color_esterilla: FloatVectorProperty(name="Color esterilla", subtype='COLOR', size=4, min=0.0, max=1.0, default=ESTERILLA)
     color_funda: FloatVectorProperty(name="Color funda", subtype='COLOR', size=4, min=0.0, max=1.0, default=HUESO)
     ignorar_fondo: BoolProperty(name="Ignorar fondo", default=False)
     color_fondo: FloatVectorProperty(name="Color de fondo", subtype='COLOR', size=4, min=0.0, max=1.0, default=(1.0, 1.0, 1.0, 1.0))
-    frente_abultado: BoolProperty(name="Frente abultado", default=False)
+    frente_abultado: BoolProperty(name="Frente abultado", default=True)
+    usar_fisica: BoolProperty(
+        name="Simular física (Cloth)",
+        default=True,
+        update=_actualizar_fisica,
+        description="Simula el cojín con relleno y presión al reproducir la línea de tiempo",
+    )
 
 
 class COJIN_OT_crear(Operator):
@@ -516,6 +729,27 @@ class COJIN_OT_crear(Operator):
         except ValueError as e:
             self.report({'ERROR'}, str(e))
             return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class COJIN_OT_congelar_pose(Operator):
+    bl_idname = "cojin.congelar_pose"
+    bl_label = "Congelar pose (aplicar física)"
+    bl_description = "Fija la forma deformada actual y elimina la simulación para acelerar la escena"
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.active_object
+        return ob is not None and MOD_FISICA in ob.modifiers
+
+    def execute(self, context):
+        ob = context.active_object
+        if MOD_BASE in ob.modifiers:
+            bpy.ops.object.modifier_apply(modifier=MOD_BASE)
+        if MOD_FISICA in ob.modifiers:
+            bpy.ops.object.modifier_apply(modifier=MOD_FISICA)
+        self.report({'INFO'}, "Pose congelada: la física se aplicó y el bordado sigue activo")
         return {'FINISHED'}
 
 
@@ -550,26 +784,48 @@ class COJIN_PT_panel(Panel):
         columna.prop(ajustes, "ancho")
         columna.prop(ajustes, "alto")
         columna.prop(ajustes, "grosor")
+        columna.prop(ajustes, "grosor_costura")
+
         fila = self.layout.row(align=True)
         fila.operator("cojin.cargar_patron", icon='FILEBROWSER')
         fila.label(text=ajustes.imagen.name if ajustes.imagen else "Sin patrón")
+
         self.layout.prop(ajustes, "color_esterilla")
         self.layout.prop(ajustes, "color_funda")
         self.layout.prop(ajustes, "frente_abultado")
         self.layout.prop(ajustes, "ignorar_fondo")
         if ajustes.ignorar_fondo:
             self.layout.prop(ajustes, "color_fondo")
+
+        self.layout.prop(ajustes, "usar_fisica")
+        if ajustes.usar_fisica:
+            self.layout.label(text="Apaga el monitor de Cojín Bordado al simular", icon='INFO')
+            ob = context.active_object
+            if ob is not None and MOD_FISICA in ob.modifiers:
+                self.layout.operator("cojin.congelar_pose", icon='FREEZE')
+
         imagen = ajustes.imagen
+        puntada_valida = True
         if imagen is not None and imagen.size[0] > 0 and imagen.size[1] > 0:
             mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, imagen.size[0], imagen.size[1])
             if mm < PUNTADA_MINIMA_MM:
-                self.layout.label(text=f"Puntada: {_mm(mm)} mm, el mínimo es {_mm(PUNTADA_MINIMA_MM)} mm", icon='ERROR')
+                puntada_valida = False
+                self.layout.label(text=f"Puntada: {_mm(mm)} mm, mínimo {_mm(PUNTADA_MINIMA_MM)} mm", icon='ERROR')
             else:
-                self.layout.label(text=f"Puntada: {_mm(mm)} mm (patrón de {imagen.size[0]} × {imagen.size[1]})")
-        self.layout.operator("cojin.crear", icon='ADD')
+                self.layout.label(text=f"Puntada: {_mm(mm)} mm ({imagen.size[0]} × {imagen.size[1]})")
+
+        fila_crear = self.layout.row()
+        fila_crear.enabled = puntada_valida
+        fila_crear.operator("cojin.crear", icon='ADD')
 
 
-CLASES = (CojinAjustes, COJIN_OT_crear, COJIN_OT_cargar_patron, COJIN_PT_panel)
+CLASES = (
+    CojinAjustes,
+    COJIN_OT_crear,
+    COJIN_OT_congelar_pose,
+    COJIN_OT_cargar_patron,
+    COJIN_PT_panel,
+)
 
 
 def register():
