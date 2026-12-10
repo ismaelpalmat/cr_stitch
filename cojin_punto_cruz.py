@@ -1,3 +1,5 @@
+# Copyright (C) 2026 Ismael Palma
+# SPDX-License-Identifier: GPL-2.0-or-later
 """Cojín punto cruz: add-on para Blender 5.3.
 
 Genera cojines bordados en punto cruz, a medida, con silueta acolchada natural,
