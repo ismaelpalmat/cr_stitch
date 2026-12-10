@@ -1,186 +1,158 @@
-# Cross-Stitch Cushion · Blender Add-on
+# Cross-Stitch Cushion
 
-Generate photoreal **cross-stitch cushions** in Blender 5.3, made to measure, from a
-pattern image where **one pixel becomes one stitch**. The canvas, the wool crosses, the
-edge seam and the soft cushion body are all built procedurally, and the result stays
-editable in any `.blend` file — even without the add-on installed.
+A Blender add-on that turns a pattern image into a cross-stitch cushion you can drop straight into a render.
 
-> **Status:** v1.8 · open source (GPL-2.0-or-later) · Blender 5.3.
-> The panel UI is currently in Spanish; an English UI is on the roadmap.
+I build product scenes for a small shop, and I kept needing stitched cushions that read as real up close. Modelling every little cross by hand wasn't going to happen, so I wrote this instead. You load a picture where each pixel is a stitch, and it builds the cushion for you: the canvas, the wool crosses, the seam around the border, and a soft padded body.
 
----
+It's a personal project and it's still growing. The panel is in Spanish for now, and I'm slowly making the whole thing more universal.
 
-## Features
+## What you get
 
-- **One pixel = one stitch.** Load a pattern image and the cushion is embroidered with the right colour on every cell.
-- **Real cross-stitch look:** volumetric wool threads, the upper leg of every cross always in the same direction, plastic canvas (Aida/esterilla) underneath, and per-stitch variation for a handmade feel.
-- **Natural quilted silhouette:** domed faces, a gravity sag and neatly cinched corners — like a real filler cushion.
-- **Edge seam:** a procedural cord runs around the border, with an adjustable radius in mm (set it to 0 for a flat seam).
-- **Soft-body physics:** a Cloth simulation with internal padding and pressure. A **Mullido** (plumpness) slider controls how soft it is; **Freeze pose** bakes the deformed shape and removes the simulation.
-- **Wool gauge presets:** *fine* (~1.5 mm thread for ~3 mm crosses) or *coarse* (~2.7 mm thread for ~5 mm crosses).
-- **Automatic stitch size:** derived from the cushion size and the pattern, shown live in cm/mm (minimum 3 mm). The panel also suggests the ideal pattern resolution for each gauge.
-- **Full-bleed embroidery:** the stitching stretches to fill the whole face, edge to edge.
-- **Custom canvas and backing colours**, an *ignore colour* option for opaque backgrounds, transparency support — **white is stitched**, transparent is not.
-- **Pattern formats:** PNG, JPG, WebP, BMP, TGA, TIFF. The image is packed into the `.blend`.
-- **Portable result:** the cushion is a three‑modifier stack (Geometry Nodes → Cloth → Geometry Nodes), so it keeps working in any file without the add-on.
+- **One pixel, one stitch.** Load a pattern and each cell gets the right colour.
+- **Wool that looks like wool.** Volumetric threads, with the top leg of every cross always going the same way, and small variations so it doesn't look machine-stamped.
+- **Plastic canvas underneath**, with the embroidery running right to the edge. No bare border.
+- **A shaped cushion, not a slab.** Domed faces, a natural sag and pinched corners.
+- **An edge seam** you can thicken or flatten to taste.
+- **Optional cloth physics** with a plumpness slider. Play the timeline to let it settle, then freeze the pose if you want to bake it.
+- **Two wool gauges:** fine (around 3 mm stitches) and coarse (around 5 mm).
+- **Stitch size is worked out for you** from the cushion size and the picture, and shown in cm and mm. It won't go below 3 mm.
+- **Your colours:** canvas and backing are separate, you can ignore a solid background, and transparency is respected. White gets stitched, transparent doesn't.
+- **Reads PNG, JPG, WebP, BMP, TGA and TIFF,** and packs the image into the .blend.
+- **Stays editable.** Everything is procedural and saved inside the file, so a cushion keeps working even if the add-on isn't installed.
 
-## Requirements
+## Install
 
-- **Blender 5.3** (tested on 5.3.0, Windows).
+As an add-on: *Edit → Preferences → Add-ons → Install from Disk* and pick `cojin_punto_cruz.py`. Turn it on in the list if it doesn't enable itself.
 
-## Installation
+If you'd rather not install it, open the file in Blender's Text Editor and hit *Run Script*. The panel stays around until you close Blender.
 
-- **As an add-on:** *Edit → Preferences → Add-ons → Install from Disk* and pick `cojin_punto_cruz.py`. Enable it in the list if it is not enabled automatically.
-- **Without installing:** open `cojin_punto_cruz.py` in Blender's Text Editor and press *Run Script*. The panel stays available until you close Blender.
+## Use it
 
-## Usage
+1. In the 3D Viewport, open the sidebar with **N** and go to the **Cojín** tab.
+2. Hit **Cargar patrón** and pick your image.
+3. Set the width, height and thickness in cm, plus the seam radius and wool gauge.
+4. Choose the canvas and backing colours.
+5. Turn on **Frente abultado** and **Simular física (Cloth)** with the **Mullido** slider if you want it soft and padded.
+6. Hit **Crear cojín**. It shows up at the 3D cursor, standing and facing you.
+7. To simulate, play the timeline, then hit **Congelar pose** when it looks right to bake the shape and keep the scene light.
 
-1. In the 3D Viewport, open the sidebar (**N**) and go to the **"Cojín"** tab.
-2. Click **Cargar patrón** (*Load pattern*) and choose your pattern image.
-3. Set **width, height and thickness** in cm, the **edge-seam radius** and the **wool gauge**.
-4. Pick the **canvas** and **backing** colours.
-5. Toggle **Frente abultado** (puffy front) and **Simular física (Cloth)** + **Mullido** if you want a soft, padded cushion.
-6. Click **Crear cojín** (*Create cushion*). It appears at the 3D cursor, standing and facing the front view.
-7. To simulate: play the timeline, then press **Congelar pose** (*Freeze pose*) to bake the result and keep the scene light.
+The panel tells you the stitch size as you go, in cm and mm. Below 3 mm the *Crear* button greys out and it suggests using fewer pixels or a bigger cushion.
 
-The panel shows the resulting **stitch size** in cm/mm. The minimum is **3 mm (0.3 cm)**; below that the *Create* button is disabled and the panel suggests using fewer pixels or a larger cushion.
+## About the pattern
 
-## Preparing a pattern
+Any image works, as long as each pixel is one stitch. Transparent pixels are skipped and white ones are stitched. If your pattern sits on a solid background colour, turn on **Ignorar fondo** and pick that colour.
 
-- It's an image (PNG, JPG, WebP…) where **each pixel is one stitch**.
-- **Transparent pixels** are not stitched; **white is stitched**.
-- If the pattern has a solid colour background, enable **Ignorar fondo** (*Ignore background*) and pick that colour.
-- The panel shows the **ideal pattern size** for the selected gauge — use it as a guide.
+The panel also suggests the ideal pattern resolution for the gauge you picked, which is handy when you're preparing images outside Blender.
 
-## How it works (architecture)
+## How it's put together
 
-The whole add-on lives in a single Python file. Creating a cushion adds three modifiers to one mesh object:
+It's a single Python file. When you create a cushion it stacks three modifiers on one mesh:
 
-1. **Cojín Base** — *Geometry Nodes*: builds the closed cushion body (front + backing), the quilted silhouette, the edge seam and the materials.
-2. **Física Tela** — *Cloth*: soft-body simulation with internal springs and pressure (the padding). Toggle it on/off from the panel.
-3. **Cojín Bordado** — *Geometry Nodes*: reads the deformed body, instances one cross per cell and draws the edge cord.
+1. **Cojín Base** (Geometry Nodes) builds the closed body, the quilted shape, the edge seam and the materials.
+2. **Física Tela** (Cloth) adds the soft-body simulation with internal puffs and pressure. You can switch it off from the panel.
+3. **Cojín Bordado** (Geometry Nodes) reads the deformed body and puts one cross on each cell, plus the cord around the edge.
 
-Everything is procedural (no external texture files) and is stored in the `.blend`, so the cushion remains self-contained.
+No external texture files anywhere. It's all procedural and it all lives in the .blend.
 
-## Project structure
+## Files
 
 | Path | What it is |
 |---|---|
-| `cojin_punto_cruz.py` | The add-on (single file). |
-| `pruebas/` | Automated check and test renders. |
-| `patrones/` | Example/reference pattern images. |
-| `docs/` | Design notes and implementation plan. |
-| `LICENSE` | GPL-2.0-or-later. |
+| `cojin_punto_cruz.py` | The add-on, in one file |
+| `pruebas/` | The automatic check and test renders |
+| `patrones/` | Example and reference patterns |
+| `docs/` | Design notes and the plan |
+| `LICENSE` | GPL-2.0-or-later |
 
-## Roadmap
+## There's still work to do
 
-- English (and bilingual) panel UI.
-- Photo → grid pattern converter.
-- More canvas and seam presets.
-- Export-friendly variant (baked maps).
+An English (or bilingual) panel, a photo-to-pattern converter, more canvas and seam presets, and maybe an export-friendly version with baked maps.
 
-## Contributing
-
-Issues and pull requests are welcome. This is a personal portfolio project that is being made more universal step by step.
+Issues and pull requests are welcome. This started as my own tool and I'm making it more universal bit by bit.
 
 ## License
 
-Released under the **GNU General Public License v2.0 or later (GPL-2.0-or-later)**.
-See [`LICENSE`](LICENSE). Because Blender's Python API is GPL, a distributed add-on that uses it must be GPL-compatible.
+GPL-2.0-or-later. See [`LICENSE`](LICENSE). Blender's Python API is GPL, so an add-on that uses it has to stay GPL-compatible.
 
-Repository: <https://github.com/ismaelpalmat/cr_stitch>
-
----
----
-
-# Cojín de punto cruz · Add-on para Blender
-
-Genera **cojines bordados en punto cruz** fotorrealistas en Blender 5.3, a medida, a partir
-de una imagen de patrón donde **cada píxel es una puntada**. La tela, las cruces de lana,
-la costura del borde y el cuerpo blando del cojín se construyen de forma procedural, y el
-resultado queda editable en cualquier `.blend` — incluso sin el add-on instalado.
-
-> **Estado:** v1.8 · código abierto (GPL-2.0-or-later) · Blender 5.3.
-> La interfaz del panel está en español; la versión en inglés está en la hoja de ruta.
+Repo: <https://github.com/ismaelpalmat/cr_stitch>
 
 ---
+---
 
-## Características
+# Cojín de punto cruz
 
-- **Un píxel = una puntada.** Carga una imagen de patrón y el cojín se borda con el color correcto en cada celda.
-- **Aspecto de punto cruz real:** hebras de lana con volumen, la pata de arriba de cada cruz siempre en el mismo sentido, esterilla (Aida) debajo y variación entre puntadas para un acabado artesanal.
-- **Silueta acolchada natural:** caras abombadas, caída por gravedad y esquinas recogidas — como un cojín de relleno de verdad.
-- **Costura de borde:** un cordón procedural recorre el perímetro, con radio ajustable en mm (0 para costura plana).
-- **Física de tela:** simulación Cloth con relleno interno y presión. El slider **Mullido** controla lo blando que es; **Congelar pose** fija la forma deformada y quita la simulación.
-- **Calibre de lana:** *fina* (~1,5 mm de hebra para cruces de ~3 mm) o *gruesa* (~2,7 mm para ~5 mm).
-- **Tamaño de puntada automático:** se deduce del tamaño del cojín y del patrón, y se muestra en vivo en cm/mm (mínimo 3 mm). El panel sugiere además la resolución ideal del patrón para cada calibre.
-- **Bordado a sangre:** las puntadas se estiran para llenar toda la cara, de borde a borde.
-- **Colores de esterilla y funda** personalizables, opción **ignorar color** para fondos opacos y soporte de transparencia — el **blanco se borda**, lo transparente no.
-- **Formatos de patrón:** PNG, JPG, WebP, BMP, TGA, TIFF. La imagen se empaqueta dentro del `.blend`.
-- **Resultado portable:** el cojín es una pila de tres modificadores (Geometry Nodes → Cloth → Geometry Nodes), así que sigue funcionando en cualquier archivo sin el add-on.
+Un add-on para Blender que convierte una imagen de patrón en un cojín bordado en punto cruz, listo para meter en un render.
 
-## Requisitos
+Trabajo en escenas de producto para una tienda y necesitaba cojines bordados que se vieran reales de cerca. Modelar cada cruce a mano no era una opción, así que escribí esto. Cargas una imagen donde cada píxel es una puntada y te arma el cojín: la tela, las cruces de lana, la costura del borde y un cuerpo blando con relleno.
 
-- **Blender 5.3** (probado en 5.3.0, Windows).
+Es un proyecto personal y todavía está creciendo. Por ahora el panel está en español, y de a poco lo voy haciendo más universal.
 
-## Instalación
+## Qué trae
 
-- **Como add-on:** *Editar → Preferencias → Complementos → Instalar desde disco* y elegir `cojin_punto_cruz.py`. Actívalo en la lista si no se activa solo.
-- **Sin instalar:** abre `cojin_punto_cruz.py` en el Editor de texto de Blender y pulsa *Ejecutar script*. El panel queda disponible hasta que cierres Blender.
+- **Un píxel, una puntada.** Cargas el patrón y cada celda toma su color.
+- **Lana que parece lana.** Hebras con volumen, con la pata de arriba de cada cruz siempre en el mismo sentido, y pequeñas variaciones para que no se vea estampado.
+- **Esterilla debajo**, con el bordado llegando hasta el borde. Sin franja de tela desnuda.
+- **Un cojín con forma, no una tabla.** Caras abombadas, caída natural y esquinas recogidas.
+- **Costura de borde** que puedes engordar o dejar plana.
+- **Física de tela opcional** con un slider de mullido. Reproduce la línea de tiempo para que se asiente y luego congela la pose si quieres hornearla.
+- **Dos calibres de lana:** fina (cruces de unos 3 mm) y gruesa (de unos 5 mm).
+- **El tamaño de puntada sale solo** del tamaño del cojín y de la imagen, y se muestra en cm y mm. No baja de 3 mm.
+- **Tus colores:** esterilla y funda van por separado, puedes ignorar un fondo sólido y se respeta la transparencia. El blanco se borda, lo transparente no.
+- **Lee PNG, JPG, WebP, BMP, TGA y TIFF,** y empaqueta la imagen dentro del .blend.
+- **Queda editable.** Todo es procedural y vive dentro del archivo, así que el cojín sigue funcionando aunque el add-on no esté instalado.
 
-## Uso
+## Instalar
 
-1. En la Vista 3D, abre la barra lateral (**N**) y entra en la pestaña **"Cojín"**.
-2. Pulsa **Cargar patrón** y elige la imagen del patrón.
-3. Ajusta **ancho, alto y grosor** en cm, el **radio de la costura** y el **calibre de lana**.
-4. Elige los colores de **esterilla** y **funda**.
-5. Activa **Frente abultado** y **Simular física (Cloth)** + **Mullido** si quieres un cojín blando y con relleno.
-6. Pulsa **Crear cojín**. Aparece en el cursor 3D, de pie y mirando al frente.
-7. Para simular: reproduce la línea de tiempo y luego pulsa **Congelar pose** para hornear el resultado y aligerar la escena.
+Como add-on: *Editar → Preferencias → Complementos → Instalar desde disco* y eliges `cojin_punto_cruz.py`. Si no se activa solo, lo activas en la lista.
 
-El panel muestra el **tamaño de puntada** resultante en cm/mm. El mínimo es **3 mm (0,3 cm)**; por debajo, el botón *Crear* se desactiva y el panel sugiere usar menos píxeles o un cojín más grande.
+Si prefieres no instalarlo, abre el archivo en el Editor de texto de Blender y pulsa *Ejecutar script*. El panel queda hasta que cierres Blender.
 
-## Preparar el patrón
+## Usarlo
 
-- Es una imagen (PNG, JPG, WebP…) donde **cada píxel es una puntada**.
-- Los **píxeles transparentes** no se bordan; el **blanco sí se borda**.
-- Si el patrón tiene un fondo de color sólido, activa **Ignorar fondo** y elige ese color.
-- El panel muestra el **tamaño ideal del patrón** para el calibre elegido — úsalo como guía.
+1. En la Vista 3D, abre la barra lateral con **N** y entra en la pestaña **Cojín**.
+2. Pulsa **Cargar patrón** y elige tu imagen.
+3. Ajusta ancho, alto y grosor en cm, más el radio de la costura y el calibre de lana.
+4. Elige los colores de esterilla y funda.
+5. Activa **Frente abultado** y **Simular física (Cloth)** con el slider **Mullido** si lo quieres blando y con relleno.
+6. Pulsa **Crear cojín**. Aparece en el cursor 3D, de pie y mirándote.
+7. Para simular, reproduce la línea de tiempo y, cuando te guste, pulsa **Congelar pose** para hornear la forma y aligerar la escena.
 
-## Cómo funciona (arquitectura)
+El panel te va diciendo el tamaño de puntada, en cm y mm. Por debajo de 3 mm el botón *Crear* se desactiva y te sugiere usar menos píxeles o un cojín más grande.
 
-Todo el add-on vive en un solo archivo Python. Al crear un cojín se añaden tres modificadores a un objeto de malla:
+## Sobre el patrón
 
-1. **Cojín Base** — *Geometry Nodes*: construye el cuerpo cerrado del cojín (frente + dorso), la silueta acolchada, la costura del borde y los materiales.
-2. **Física Tela** — *Cloth*: simulación de cuerpo blando con resortes internos y presión (el relleno). Se activa/desactiva desde el panel.
-3. **Cojín Bordado** — *Geometry Nodes*: lee la malla deformada, instancia una cruz por celda y dibuja el cordón del borde.
+Sirve cualquier imagen donde cada píxel sea una puntada. Los píxeles transparentes se saltan y los blancos se bordan. Si tu patrón tiene un fondo de color sólido, activa **Ignorar fondo** y elige ese color.
 
-Todo es procedural (sin archivos de textura externos) y queda guardado en el `.blend`, así que el cojín se mantiene autónomo.
+El panel también te sugiere la resolución ideal del patrón para el calibre que elegiste, que viene bien cuando preparas las imágenes fuera de Blender.
 
-## Estructura del proyecto
+## Cómo está hecho
+
+Es un solo archivo Python. Al crear un cojín se apilan tres modificadores en una malla:
+
+1. **Cojín Base** (Geometry Nodes) arma el cuerpo cerrado, la forma acolchada, la costura del borde y los materiales.
+2. **Física Tela** (Cloth) añade la simulación de cuerpo blando con bolsas internas y presión. La puedes apagar desde el panel.
+3. **Cojín Bordado** (Geometry Nodes) lee la malla deformada y pone una cruz en cada celda, más el cordón del borde.
+
+Nada de texturas externas. Todo es procedural y todo vive dentro del .blend.
+
+## Archivos
 
 | Ruta | Qué es |
 |---|---|
-| `cojin_punto_cruz.py` | El add-on (un solo archivo). |
-| `pruebas/` | Comprobación automática y renders de prueba. |
-| `patrones/` | Imágenes de patrón de ejemplo/referencia. |
-| `docs/` | Notas de diseño y plan de implementación. |
-| `LICENSE` | GPL-2.0-or-later. |
+| `cojin_punto_cruz.py` | El add-on, en un solo archivo |
+| `pruebas/` | La comprobación automática y los renders de prueba |
+| `patrones/` | Patrones de ejemplo y de referencia |
+| `docs/` | Notas de diseño y el plan |
+| `LICENSE` | GPL-2.0-or-later |
 
-## Hoja de ruta
+## Queda trabajo
 
-- Interfaz del panel en inglés (y bilingüe).
-- Conversor de foto → patrón en cuadrícula.
-- Más presets de esterilla y costura.
-- Variante lista para exportar (mapas horneados).
+Un panel en inglés (o bilingüe), un conversor de foto a patrón, más presets de esterilla y costura, y quizá una versión lista para exportar con mapas horneados.
 
-## Contribuir
-
-Las incidencias y los pull requests son bienvenidos. Es un proyecto de portafolio personal que se va haciendo más universal paso a paso.
+Las incidencias y pull requests son bienvenidos. Esto empezó como mi herramienta y lo voy haciendo más universal de a poco.
 
 ## Licencia
 
-Publicado bajo la **GNU General Public License v2.0 o posterior (GPL-2.0-or-later)**.
-Ver [`LICENSE`](LICENSE). Como el API de Python de Blender es GPL, un add-on distribuido que lo usa debe ser compatible con GPL.
+GPL-2.0-or-later. Ver [`LICENSE`](LICENSE). El API de Python de Blender es GPL, así que un add-on que lo usa tiene que quedarse compatible con GPL.
 
-Repositorio: <https://github.com/ismaelpalmat/cr_stitch>
+Repo: <https://github.com/ismaelpalmat/cr_stitch>
