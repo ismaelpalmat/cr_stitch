@@ -1,9 +1,7 @@
-# Copyright (C) 2026 Ismael Palma
-# SPDX-License-Identifier: GPL-2.0-or-later
 """Cojín punto cruz: add-on para Blender 5.3.
 
-Genera cojines bordados en punto cruz, a medida, con silueta acolchada natural,
-distribución armónica de puntadas, costura de borde y física de tela blanda.
+Genera cojines bordados en punto cruz, a medida, con silueta acolchada armónica,
+puntadas uniformes hasta la costura, bordado realista en lana y física blanda.
 """
 import math
 
@@ -21,10 +19,10 @@ from bpy_extras.io_utils import ImportHelper
 bl_info = {
     "name": "Cojín punto cruz",
     "author": "Ismael Palma",
-    "version": (1, 8, 0),
+    "version": (1, 14, 0),
     "blender": (5, 3, 0),
     "location": "Vista 3D > Barra lateral > Cojín",
-    "description": "Genera cojines de punto cruz a medida con física de tela y costura de borde",
+    "description": "Genera cojines de punto cruz a medida con bordado realista en lana y física de tela",
     "category": "Add Mesh",
 }
 
@@ -46,11 +44,14 @@ ATTR_CELDA = "tam_celda"
 HUESO = (0.85, 0.77, 0.60, 1.0)
 ESTERILLA = (0.92, 0.92, 0.87, 1.0)
 
-PUNTADA_MINIMA_MM = 3.0
+PUNTADA_MINIMA_MM = 1.5
+PUNTADA_EXTRA_FINA_MM = 2.0
 PUNTADA_FINA_MM = 3.0
 PUNTADA_GRUESA_MM = 5.0
-RADIO_LANA_FINA = 0.24
-RADIO_LANA_GRUESA = 0.27
+
+RADIO_LANA_EXTRA_FINA = 0.32
+RADIO_LANA_FINA = 0.34
+RADIO_LANA_GRUESA = 0.39
 
 
 def _mm(valor):
@@ -61,9 +62,30 @@ def _cm(valor_mm):
     return f"{valor_mm / 10.0:.2f}".replace(".", ",")
 
 
+def _objetivo_mm(tipo_lana):
+    if tipo_lana == 'EXTRA_FINA':
+        return PUNTADA_EXTRA_FINA_MM
+    if tipo_lana == 'GRUESA':
+        return PUNTADA_GRUESA_MM
+    return PUNTADA_FINA_MM
+
+
+def _radio_lana(tipo_lana):
+    if tipo_lana == 'EXTRA_FINA':
+        return RADIO_LANA_EXTRA_FINA
+    if tipo_lana == 'GRUESA':
+        return RADIO_LANA_GRUESA
+    return RADIO_LANA_FINA
+
+
 def _valor(sockets, nombre):
     """Primer socket habilitado con ese nombre (los nodos polimórficos repiten nombres)."""
     return next(s for s in sockets if s.name == nombre and s.enabled)
+
+
+def _set_socket(nodo, nombre, valor):
+    if nombre in nodo.inputs:
+        nodo.inputs[nombre].default_value = valor
 
 
 def _m(arbol, op, a, b=None, c=None):
@@ -204,22 +226,17 @@ def _atributo_material(arbol, nombre, tipo):
 
 def _nodos_esterilla(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.45
-    bsdf.inputs["Sheen Weight"].default_value = 0.15
-    arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], bsdf.inputs["Base Color"])
-    ruido = arbol.nodes.new("ShaderNodeTexNoise")
-    ruido.inputs["Scale"].default_value = 400.0
-    relieve = arbol.nodes.new("ShaderNodeBump")
-    relieve.inputs["Strength"].default_value = 0.06
-    relieve.inputs["Distance"].default_value = 0.0001
-    arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
-    arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
+    _set_socket(bsdf, "Roughness", 0.92)
+    _set_socket(bsdf, "Sheen Weight", 0.10)
+    color_tela = _atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"]
+    sombra = _vm(arbol, 'SCALE', color_tela, escala=0.18)
+    arbol.links.new(sombra, bsdf.inputs["Base Color"])
 
 
 def _nodos_funda(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.85
-    bsdf.inputs["Sheen Weight"].default_value = 0.35
+    _set_socket(bsdf, "Roughness", 0.85)
+    _set_socket(bsdf, "Sheen Weight", 0.35)
     arbol.links.new(_atributo_material(arbol, ATTR_TELA, 'GEOMETRY').outputs["Color"], bsdf.inputs["Base Color"])
     ruido = arbol.nodes.new("ShaderNodeTexNoise")
     ruido.inputs["Scale"].default_value = 900.0
@@ -232,45 +249,90 @@ def _nodos_funda(arbol):
 
 def _nodos_hilo(arbol):
     bsdf = _base_material(arbol)
-    bsdf.inputs["Roughness"].default_value = 0.82
-    bsdf.inputs["Sheen Weight"].default_value = 1.0
+    _set_socket(bsdf, "Sheen Weight", 1.0)
+    _set_socket(bsdf, "Sheen Roughness", 0.65)
+    _set_socket(bsdf, "Subsurface Weight", 0.16)
+
     color = _atributo_material(arbol, ATTR_HILO, 'INSTANCER').outputs["Color"]
     azar = arbol.nodes.new("ShaderNodeObjectInfo").outputs["Random"]
-    variacion = _vm(arbol, 'SCALE', color, escala=_m(arbol, 'ADD', 0.9, _m(arbol, 'MULTIPLY', azar, 0.2)))
-    arbol.links.new(variacion, bsdf.inputs["Base Color"])
-    arbol.links.new(color, bsdf.inputs["Sheen Tint"])
-    ruido = arbol.nodes.new("ShaderNodeTexNoise")
-    ruido.inputs["Scale"].default_value = 22.0
+    variacion = _vm(arbol, 'SCALE', color, escala=_m(arbol, 'ADD', 0.94, _m(arbol, 'MULTIPLY', azar, 0.12)))
+
+    ao = arbol.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 8
+    _valor(ao.inputs, "Distance").default_value = 0.0022
+    factor_ao = _m(arbol, 'POWER', _valor(ao.outputs, "AO"), 1.35)
+    color_final = _vm(arbol, 'SCALE', variacion, escala=factor_ao)
+
+    arbol.links.new(color_final, bsdf.inputs["Base Color"])
+    _set_socket(bsdf, "Sheen Tint", (1.0, 1.0, 1.0, 1.0))
+    if "Sheen Tint" in bsdf.inputs:
+        arbol.links.new(color, bsdf.inputs["Sheen Tint"])
+
+    coord = arbol.nodes.new("ShaderNodeTexCoord").outputs["Object"]
+    ondas = arbol.nodes.new("ShaderNodeTexWave")
+    ondas.wave_type = 'BANDS'
+    ondas.bands_direction = 'DIAGONAL'
+    ondas.wave_profile = 'SIN'
+    ondas.inputs["Scale"].default_value = 18.0
+    ondas.inputs["Distortion"].default_value = 2.0
+    ondas.inputs["Detail"].default_value = 2.0
+    arbol.links.new(coord, ondas.inputs["Vector"])
+
+    fibra = arbol.nodes.new("ShaderNodeTexNoise")
+    fibra.inputs["Scale"].default_value = 95.0
+    fibra.inputs["Detail"].default_value = 5.0
+    arbol.links.new(coord, fibra.inputs["Vector"])
+
+    aspereza = _m(arbol, 'MULTIPLY_ADD', fibra.outputs["Fac"], 0.16, 0.78)
+    arbol.links.new(aspereza, bsdf.inputs["Roughness"])
+
+    altura = _m(arbol, 'MULTIPLY_ADD', ondas.outputs["Fac"], 0.65, _m(arbol, 'MULTIPLY', fibra.outputs["Fac"], 0.35))
     relieve = arbol.nodes.new("ShaderNodeBump")
-    relieve.inputs["Strength"].default_value = 0.65
-    relieve.inputs["Distance"].default_value = 0.0003
-    arbol.links.new(ruido.outputs["Factor"], relieve.inputs["Height"])
+    relieve.inputs["Strength"].default_value = 0.62
+    relieve.inputs["Distance"].default_value = 0.0002
+    arbol.links.new(altura, relieve.inputs["Height"])
     arbol.links.new(relieve.outputs["Normal"], bsdf.inputs["Normal"])
 
 
-def _pata(arbol, inicio, fin, pico, hundimiento, radio_socket):
-    """Pata de lana de `inicio` a `fin`: sube hasta `pico` en el centro y se hunde en los extremos."""
+def _pata(arbol, inicio, fin, pico, hundimiento, radio_socket, factor_ancho=1.0):
+    """Pata de lana acolchada: se afina al entrar en los agujeros y se ensancha en el centro."""
     linea = arbol.nodes.new("GeometryNodeCurvePrimitiveLine")
     linea.inputs["Start"].default_value = inicio
     linea.inputs["End"].default_value = fin
+
     remuestreo = arbol.nodes.new("GeometryNodeResampleCurve")
     remuestreo.inputs["Mode"].default_value = 'Count'
-    remuestreo.inputs["Count"].default_value = 7
+    remuestreo.inputs["Count"].default_value = 11
     arbol.links.new(linea.outputs["Curve"], remuestreo.inputs["Curve"])
+
     t = arbol.nodes.new("GeometryNodeSplineParameter").outputs["Factor"]
     centrado = _m(arbol, 'SUBTRACT', _m(arbol, 'MULTIPLY', t, 2.0), 1.0)
-    arco = _m(arbol, 'MULTIPLY_ADD', _m(arbol, 'POWER', _m(arbol, 'ABSOLUTE', centrado), 3.0), -hundimiento, pico)
+    abs_c = _m(arbol, 'ABSOLUTE', centrado)
+    c2 = _m(arbol, 'MULTIPLY', abs_c, abs_c)
+    c3 = _m(arbol, 'MULTIPLY', c2, abs_c)
+
+    arco = _m(arbol, 'MULTIPLY_ADD', c3, -hundimiento, pico)
     curva = _atributo(arbol, remuestreo.outputs["Curve"], 'POINT', 'FLOAT', "z_arco", arco)
+
+    perfil_t = _m(arbol, 'SUBTRACT', 1.0, _m(arbol, 'MULTIPLY', 0.60, c2))
+    radio_final = _m(arbol, 'MULTIPLY', _m(arbol, 'MULTIPLY', radio_socket, factor_ancho), perfil_t)
+    set_radio = arbol.nodes.new("GeometryNodeSetCurveRadius")
+    arbol.links.new(curva, set_radio.inputs["Curve"])
+    arbol.links.new(radio_final, set_radio.inputs["Radius"])
+
     perfil = arbol.nodes.new("GeometryNodeCurvePrimitiveCircle")
-    perfil.inputs["Resolution"].default_value = 8
-    arbol.links.new(radio_socket, perfil.inputs["Radius"])
+    perfil.inputs["Resolution"].default_value = 12
+    perfil.inputs["Radius"].default_value = 1.0
+
     tubo = arbol.nodes.new("GeometryNodeCurveToMesh")
     tubo.inputs["Fill Caps"].default_value = True
-    arbol.links.new(curva, tubo.inputs["Curve"])
+    arbol.links.new(set_radio.outputs["Curve"], tubo.inputs["Curve"])
     arbol.links.new(perfil.outputs["Curve"], tubo.inputs["Profile Curve"])
+
     aplastar = arbol.nodes.new("GeometryNodeTransform")
-    aplastar.inputs["Scale"].default_value = (1.0, 1.0, 0.72)
+    aplastar.inputs["Scale"].default_value = (1.0, 1.0, 0.65)
     arbol.links.new(tubo.outputs["Mesh"], aplastar.inputs["Geometry"])
+
     offset = arbol.nodes.new("ShaderNodeCombineXYZ")
     arbol.links.new(_leer_atributo(arbol, 'FLOAT', "z_arco"), offset.inputs["Z"])
     desplazar = arbol.nodes.new("GeometryNodeSetPosition")
@@ -280,10 +342,11 @@ def _pata(arbol, inicio, fin, pico, hundimiento, radio_socket):
 
 
 def _cruz(arbol, mat, radio_socket):
-    """Cruz de dos patas ajustada exactamente a la celda (-0.5 a +0.5): abajo "/", arriba "\"."""
+    """Puntada tupida que cubre toda la celda y remata limpia en la costura del borde."""
     union = arbol.nodes.new("GeometryNodeJoinGeometry")
-    arbol.links.new(_pata(arbol, (-0.50, -0.50, 0.0), (0.50, 0.50, 0.0), 0.08, 0.16, radio_socket), union.inputs[0])
-    arbol.links.new(_pata(arbol, (-0.50, 0.50, 0.0), (0.50, -0.50, 0.0), 0.23, 0.31, radio_socket), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.54, 0.54, 0.0), (0.54, -0.54, 0.0), 0.06, 0.16, radio_socket, 1.15), union.inputs[0])
+    arbol.links.new(_pata(arbol, (-0.54, -0.54, 0.0), (0.54, 0.54, 0.0), 0.22, 0.34, radio_socket, 1.05), union.inputs[0])
+
     suave = arbol.nodes.new("GeometryNodeSetShadeSmooth")
     suave.domain = 'FACE'
     suave.inputs["Shade Smooth"].default_value = True
@@ -311,55 +374,69 @@ def _crear_entradas(ng, entradas):
 
 
 def _superficie_cojin(ng, malla, tx, ty, semi_ancho, semi_alto, flecha_z, grosor_total):
-    """Deforma una cara del cojín con domo central, asentamiento por gravedad y esquinas recogidas."""
+    """Deforma una cara del cojín con longitud de arco constante para que ninguna fila se estire."""
     mitad_total = _m(ng, 'MULTIPLY', grosor_total, 0.5)
     ratio_x = _m(ng, 'DIVIDE', mitad_total, semi_ancho)
     ratio_y = _m(ng, 'DIVIDE', mitad_total, semi_alto)
 
-    alpha_x = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', ratio_x, 0.85), 0.45)
-    alpha_y = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', ratio_y, 0.85), 0.45)
+    # Inversión de longitud de arco de la curva coseno P(u) = cos(pi/2 * u) * (1 + 0.35 * sin^2(pi/2 * u)):
+    # evita que las filas próximas a la costura se estiren verticalmente al curvarse hacia Z = 0.
+    abs_flecha = _m(ng, 'ABSOLUTE', flecha_z)
+    pendiente_borde = _m(ng, 'MULTIPLY', abs_flecha, 2.12)
 
-    def redistribuir(t, alpha):
-        lineal = _m(ng, 'MULTIPLY', _m(ng, 'SUBTRACT', 1.0, alpha), t)
-        seno = _m(ng, 'MULTIPLY', alpha, _m(ng, 'SINE', _m(ng, 'MULTIPLY', t, math.pi * 0.5)))
-        return _m(ng, 'ADD', lineal, seno)
+    def beta_eje(semi_dim):
+        long_borde = _m(ng, 'SQRT', _m(ng, 'ADD', _m(ng, 'MULTIPLY', semi_dim, semi_dim), _m(ng, 'MULTIPLY', pendiente_borde, pendiente_borde)))
+        beta = _m(ng, 'DIVIDE', _m(ng, 'SUBTRACT', long_borde, semi_dim), _m(ng, 'ADD', long_borde, semi_dim))
+        return _m(ng, 'MINIMUM', beta, 0.28)
 
-    ux = redistribuir(tx, alpha_x)
-    uy = redistribuir(ty, alpha_y)
+    bx = beta_eje(semi_ancho)
+    by = beta_eje(semi_alto)
 
-    # 1. Silueta XY orgánica con recogimiento extra en las esquinas inferiores (ty < 0).
+    def arco_uniforme(t, beta):
+        b2 = _m(ng, 'MULTIPLY', beta, beta)
+        termino1 = _m(ng, 'MULTIPLY', _m(ng, 'DIVIDE', beta, math.pi), _m(ng, 'SINE', _m(ng, 'MULTIPLY', t, math.pi)))
+        termino2 = _m(ng, 'MULTIPLY', _m(ng, 'DIVIDE', b2, 2.0 * math.pi), _m(ng, 'SINE', _m(ng, 'MULTIPLY', t, 2.0 * math.pi)))
+        return _m(ng, 'ADD', _m(ng, 'ADD', t, termino1), termino2)
+
+    ux = arco_uniforme(tx, bx)
+    uy = arco_uniforme(ty, by)
+
+    # Silueta XY de cojín cosido: cintura cóncava sutil en los lados y esquinas definidas.
     tx2 = _m(ng, 'MULTIPLY', tx, tx)
     ty2 = _m(ng, 'MULTIPLY', ty, ty)
     inferior = _m(ng, 'MAXIMUM', _m(ng, 'MULTIPLY', ty, -1.0), 0.0)
 
-    pull_x = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', ratio_x, 0.16), 0.09)
-    pull_y = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', ratio_y, 0.16), 0.09)
+    pull_x = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', ratio_x, 0.10), 0.048)
+    pull_y = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', ratio_y, 0.10), 0.048)
     cintura_x = _m(ng, 'SUBTRACT', 1.0, _m(ng, 'MULTIPLY', pull_x, _m(ng, 'SUBTRACT', 1.0, ty2)))
     cintura_y = _m(ng, 'SUBTRACT', 1.0, _m(ng, 'MULTIPLY', pull_y, _m(ng, 'SUBTRACT', 1.0, tx2)))
 
-    esquina = _m(ng, 'POWER', _m(ng, 'MULTIPLY', _m(ng, 'ABSOLUTE', tx), _m(ng, 'ABSOLUTE', ty)), 2.6)
-    redondeo = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', _m(ng, 'ADD', ratio_x, ratio_y), 0.18), 0.17)
-    recogido_inf = _m(ng, 'MULTIPLY', 0.055, _m(ng, 'MULTIPLY', inferior, tx2))
+    esquina = _m(ng, 'POWER', _m(ng, 'MULTIPLY', _m(ng, 'ABSOLUTE', tx), _m(ng, 'ABSOLUTE', ty)), 6.0)
+    redondeo = _m(ng, 'MINIMUM', _m(ng, 'MULTIPLY', _m(ng, 'ADD', ratio_x, ratio_y), 0.04), 0.036)
+    recogido_inf = _m(ng, 'MULTIPLY', 0.015, _m(ng, 'MULTIPLY', inferior, _m(ng, 'POWER', tx2, 2.0)))
     factor_esquina = _m(ng, 'SUBTRACT', 1.0, _m(ng, 'ADD', _m(ng, 'MULTIPLY', redondeo, esquina), recogido_inf))
 
     x_final = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', ux, semi_ancho), _m(ng, 'MULTIPLY', cintura_x, factor_esquina))
     y_final = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', uy, semi_alto), _m(ng, 'MULTIPLY', cintura_y, factor_esquina))
 
-    # 2. Abultado central tipo domo con ligero desplazamiento gravitacional hacia abajo.
-    def envolvente_borde(u):
-        base = _m(ng, 'MAXIMUM', _m(ng, 'SUBTRACT', 1.0, _m(ng, 'MULTIPLY', u, u)), 0.0)
-        return _m(ng, 'POWER', base, 0.85)
+    # Perfil coseno acolchado: lleva el volumen hacia los hombros y aterriza suavemente en Z = 0.
+    def perfil_coseno(u):
+        ang = _m(ng, 'MULTIPLY', u, math.pi * 0.5)
+        c = _m(ng, 'COSINE', ang)
+        s = _m(ng, 'SINE', ang)
+        s2 = _m(ng, 'MULTIPLY', s, s)
+        return _m(ng, 'MULTIPLY', c, _m(ng, 'MULTIPLY_ADD', s2, 0.35, 1.0))
 
-    env_borde = _m(ng, 'MULTIPLY', envolvente_borde(ux), envolvente_borde(uy))
+    env_borde = _m(ng, 'MULTIPLY', perfil_coseno(ux), perfil_coseno(uy))
     r2 = _m(ng, 'ADD', _m(ng, 'MULTIPLY', ux, ux), _m(ng, 'MULTIPLY', uy, uy))
-    domo_centro = _m(
+    domo_suave = _m(
         ng,
         'DIVIDE',
-        _m(ng, 'ADD', 1.0, _m(ng, 'DIVIDE', 0.55, _m(ng, 'MULTIPLY_ADD', r2, 1.9, 1.0))),
-        1.55,
+        _m(ng, 'ADD', 1.0, _m(ng, 'DIVIDE', 0.10, _m(ng, 'MULTIPLY_ADD', r2, 1.5, 1.0))),
+        1.10,
     )
-    gravedad_z = _m(ng, 'MULTIPLY_ADD', uy, -0.10, 1.0)
-    panza = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', env_borde, domo_centro), gravedad_z)
+    gravedad_z = _m(ng, 'DIVIDE', _m(ng, 'MULTIPLY_ADD', uy, -0.05, 1.0), 1.05)
+    panza = _m(ng, 'MULTIPLY', _m(ng, 'MULTIPLY', env_borde, domo_suave), gravedad_z)
 
     pos = ng.nodes.new("ShaderNodeCombineXYZ")
     ng.links.new(x_final, pos.inputs["X"])
@@ -382,8 +459,8 @@ def obtener_grupo_base():
         ("Ancho", "NodeSocketFloat", 0.40, 0.05, 'DISTANCE'),
         ("Alto", "NodeSocketFloat", 0.40, 0.05, 'DISTANCE'),
         ("Grosor", "NodeSocketFloat", 0.18, 0.02, 'DISTANCE'),
-        ("Puntadas ancho", "NodeSocketInt", 133, 1, None),
-        ("Puntadas alto", "NodeSocketInt", 133, 1, None),
+        ("Puntadas ancho", "NodeSocketInt", 200, 1, None),
+        ("Puntadas alto", "NodeSocketInt", 200, 1, None),
         ("Color esterilla", "NodeSocketColor", ESTERILLA, None, None),
         ("Color funda", "NodeSocketColor", HUESO, None, None),
         ("Frente abultado", "NodeSocketBool", True, None, None),
@@ -481,14 +558,14 @@ def obtener_grupo_bordado():
     ng.interface.new_socket(name="Geometry", in_out='INPUT', socket_type='NodeSocketGeometry')
     ng.interface.new_socket(name="Geometry", in_out='OUTPUT', socket_type='NodeSocketGeometry')
     _crear_entradas(ng, [
-        ("Puntadas ancho", "NodeSocketInt", 133, 1, None),
-        ("Puntadas alto", "NodeSocketInt", 133, 1, None),
+        ("Puntadas ancho", "NodeSocketInt", 200, 1, None),
+        ("Puntadas alto", "NodeSocketInt", 200, 1, None),
         ("Patrón", "NodeSocketImage", None, None, None),
         ("Ignorar fondo", "NodeSocketBool", False, None, None),
         ("Color de fondo", "NodeSocketColor", (1.0, 1.0, 1.0, 1.0), None, None),
-        ("Grosor costura", "NodeSocketFloat", 0.0025, 0.0, 'DISTANCE'),
+        ("Grosor costura", "NodeSocketFloat", 0.0, 0.0, 'DISTANCE'),
         ("Color funda", "NodeSocketColor", HUESO, None, None),
-        ("Radio hebra", "NodeSocketFloat", RADIO_LANA_FINA, 0.10, 'FACTOR'),
+        ("Radio hebra", "NodeSocketFloat", RADIO_LANA_EXTRA_FINA, 0.10, 'FACTOR'),
         ("Semilla", "NodeSocketInt", 0, 0, None),
     ])
 
@@ -525,7 +602,6 @@ def obtener_grupo_bordado():
     frente_datos = _atributo(ng, frente_datos, 'FACE', 'FLOAT_VECTOR', ATTR_CELDA, tam_celda.outputs[0])
 
     # 2. Convertir cada cara del frente a punto y muestrear el patrón en su UV anclado.
-    # Blender convierte automáticamente imágenes sRGB a espacio lineal al muestrearlas.
     puntos = n.new("GeometryNodeMeshToPoints")
     puntos.mode = 'FACES'
     l.new(frente_datos, puntos.inputs["Mesh"])
@@ -553,7 +629,7 @@ def obtener_grupo_bordado():
     seleccion = _bool(ng, 'AND', seleccion, _cmp(ng, 'GREATER_THAN', imagen.outputs["Alpha"], 0.5))
     seleccion = _bool(ng, 'AND', seleccion, _bool(ng, 'NOT', es_fondo))
 
-    # 3. Orientar Z a la normal y X a la tangente U de la tela para que no giren al caer el cojín.
+    # 3. Orientar Z a la normal y X a la tangente U de la tela, con remate limpio en el borde.
     alinear_z = n.new("FunctionNodeAlignRotationToVector")
     alinear_z.axis = 'Z'
     l.new(_leer_atributo(ng, 'FLOAT_VECTOR', ATTR_NORMAL), alinear_z.inputs["Vector"])
@@ -568,14 +644,21 @@ def obtener_grupo_bordado():
 
     eje = n.new("FunctionNodeAxisAngleToRotation")
     eje.inputs["Axis"].default_value = (0.0, 0.0, 1.0)
-    l.new(_azar(ng, -0.07, 0.07, e["Semilla"]), eje.inputs["Angle"])
+    l.new(_azar(ng, -0.09, 0.09, e["Semilla"]), eje.inputs["Angle"])
     rotar = n.new("FunctionNodeRotateRotation")
     rotar.rotation_space = 'LOCAL'
     l.new(alinear_x.outputs[0], rotar.inputs["Rotation"])
     l.new(eje.outputs[0], rotar.inputs["Rotate By"])
 
-    escala = _vm(ng, 'SCALE', _leer_atributo(ng, 'FLOAT_VECTOR', ATTR_CELDA),
-                 escala=_azar(ng, 0.96, 1.04, _m(ng, 'ADD', e["Semilla"], 1.0)))
+    # La fila exterior (perímetro) se recoge levemente (0.86x) para no sobresalir de la costura.
+    es_perimetro = _bool(ng, 'OR', _cmp(ng, 'LESS_THAN', u, 1.0), _cmp(ng, 'GREATER_THAN', u, _m(ng, 'SUBTRACT', W, 1.0)))
+    es_perimetro = _bool(ng, 'OR', es_perimetro, _cmp(ng, 'LESS_THAN', v, 1.0))
+    es_perimetro = _bool(ng, 'OR', es_perimetro, _cmp(ng, 'GREATER_THAN', v, _m(ng, 'SUBTRACT', H, 1.0)))
+    factor_borde = _interruptor(ng, es_perimetro, 1.0, 0.86)
+
+    celda_attr = _leer_atributo(ng, 'FLOAT_VECTOR', ATTR_CELDA)
+    factor_escala = _m(ng, 'MULTIPLY', _azar(ng, 0.98, 1.07, _m(ng, 'ADD', e["Semilla"], 1.0)), factor_borde)
+    escala = _vm(ng, 'SCALE', celda_attr, escala=factor_escala)
 
     puntadas = n.new("GeometryNodeInstanceOnPoints")
     l.new(puntos_color, puntadas.inputs["Points"])
@@ -584,7 +667,18 @@ def obtener_grupo_bordado():
     l.new(rotar.outputs[0], puntadas.inputs["Rotation"])
     l.new(escala, puntadas.inputs["Scale"])
 
-    # 4. Costura / ribete perimetral.
+    jitter_vec = n.new("ShaderNodeCombineXYZ")
+    l.new(_azar(ng, -0.03, 0.03, _m(ng, 'ADD', e["Semilla"], 2.0)), jitter_vec.inputs["X"])
+    l.new(_azar(ng, -0.03, 0.03, _m(ng, 'ADD', e["Semilla"], 3.0)), jitter_vec.inputs["Y"])
+    l.new(_azar(ng, -0.03, 0.03, _m(ng, 'ADD', e["Semilla"], 4.0)), jitter_vec.inputs["Z"])
+    jitter_escalado = _vm(ng, 'MULTIPLY', jitter_vec.outputs[0], celda_attr)
+
+    mover_inst = n.new("GeometryNodeTranslateInstances")
+    mover_inst.inputs["Local Space"].default_value = True
+    l.new(puntadas.outputs[0], mover_inst.inputs["Instances"])
+    l.new(jitter_escalado, mover_inst.inputs["Translation"])
+
+    # 4. Costura / ribete perimetral (solo si Grosor costura > 0).
     es_borde = _bool(ng, 'AND',
                      _cmp(ng, 'GREATER_THAN', es_frente, 0.1),
                      _cmp(ng, 'LESS_THAN', es_frente, 0.9))
@@ -612,11 +706,11 @@ def obtener_grupo_bordado():
     costura = _set_material(ng, costura, mats["funda"])
     costura_final = _interruptor(ng, _cmp(ng, 'GREATER_THAN', e["Grosor costura"], 0.00001), None, costura, tipo='GEOMETRY')
 
-    # 5. Unir funda deformada + cordón de costura + instancias de puntadas.
+    # 5. Unir funda deformada + costura (si aplica) + instancias de puntadas.
     todo = n.new("GeometryNodeJoinGeometry")
     l.new(cuerpo, todo.inputs[0])
     l.new(costura_final, todo.inputs[0])
-    l.new(puntadas.outputs[0], todo.inputs[0])
+    l.new(mover_inst.outputs[0], todo.inputs[0])
     l.new(todo.outputs[0], salida.inputs[0])
     return ng
 
@@ -637,13 +731,14 @@ def _set_si_existe(obj, attr, val):
         setattr(obj, attr, val)
 
 
-def _configurar_cloth(mod_cloth, activo, mullido_pct=75.0):
-    # t = 1.0 (muy blando, con muchos pliegues) -> t = 0.0 (cojín firme).
+def _configurar_cloth(mod_cloth, activo, mullido_pct=75.0, num_puntadas=40000):
     t = max(0.0, min(1.0, mullido_pct / 100.0))
+    vertices_aprox = max(1, 2 * num_puntadas)
+    masa_vertice = min(0.001, max(0.00006, 12.4 / vertices_aprox))
 
     s = mod_cloth.settings
     _set_si_existe(s, "quality", 6)
-    _set_si_existe(s, "mass", 0.00035)
+    _set_si_existe(s, "mass", masa_vertice)
     _set_si_existe(s, "tension_stiffness", 35.0 - 15.0 * t)
     _set_si_existe(s, "compression_stiffness", 25.0 - 13.0 * t)
     _set_si_existe(s, "shear_stiffness", 16.0 - 11.0 * t)
@@ -676,7 +771,7 @@ def crear_cojin(context):
     mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, imagen.size[0], imagen.size[1])
     if mm < PUNTADA_MINIMA_MM:
         raise ValueError(
-            f"Con este patrón la cruz saldría de {_cm(mm)} cm ({_mm(mm)} mm) y el mínimo es 0,30 cm (3,0 mm). "
+            f"Con este patrón la cruz saldría de {_cm(mm)} cm ({_mm(mm)} mm) y el mínimo es 0,15 cm (1,5 mm). "
             "Usa un patrón con menos píxeles o un cojín más grande."
         )
     if imagen.packed_file is None:
@@ -704,11 +799,11 @@ def crear_cojin(context):
     })
 
     # 2. Física de tela blanda con pliegues y relleno compresible
+    num_puntadas = imagen.size[0] * imagen.size[1]
     mod_fisica = ob.modifiers.new(MOD_FISICA, 'CLOTH')
-    _configurar_cloth(mod_fisica, ajustes.usar_fisica, ajustes.mullido)
+    _configurar_cloth(mod_fisica, ajustes.usar_fisica, ajustes.mullido, num_puntadas)
 
-    # 3. Bordado instanciado + cordón de costura sobre la malla deformada
-    radio_hebra = RADIO_LANA_FINA if ajustes.tipo_lana == 'FINA' else RADIO_LANA_GRUESA
+    # 3. Bordado instanciado + costura sobre la malla deformada
     mod_bordado = ob.modifiers.new(MOD_BORDADO, 'NODES')
     mod_bordado.node_group = grupo_bordado
     _fijar_entradas(mod_bordado, grupo_bordado, {
@@ -719,7 +814,7 @@ def crear_cojin(context):
         "Color de fondo": ajustes.color_fondo,
         "Grosor costura": ajustes.grosor_costura / 1000.0,
         "Color funda": ajustes.color_funda,
-        "Radio hebra": radio_hebra,
+        "Radio hebra": _radio_lana(ajustes.tipo_lana),
         "Semilla": 0,
     })
 
@@ -733,7 +828,9 @@ def crear_cojin(context):
 def _actualizar_fisica(self, context):
     ob = context.active_object
     if ob is not None and MOD_FISICA in ob.modifiers:
-        _configurar_cloth(ob.modifiers[MOD_FISICA], self.usar_fisica, self.mullido)
+        img = self.imagen
+        num_puntadas = (img.size[0] * img.size[1]) if (img and img.size[0] > 0) else 40000
+        _configurar_cloth(ob.modifiers[MOD_FISICA], self.usar_fisica, self.mullido, num_puntadas)
 
 
 def _actualizar_tipo_lana(self, context):
@@ -741,8 +838,15 @@ def _actualizar_tipo_lana(self, context):
     if ob is not None and MOD_BORDADO in ob.modifiers:
         mod = ob.modifiers[MOD_BORDADO]
         if mod.node_group is not None:
-            radio = RADIO_LANA_FINA if self.tipo_lana == 'FINA' else RADIO_LANA_GRUESA
-            _fijar_entradas(mod, mod.node_group, {"Radio hebra": radio})
+            _fijar_entradas(mod, mod.node_group, {"Radio hebra": _radio_lana(self.tipo_lana)})
+
+
+def _actualizar_costura(self, context):
+    ob = context.active_object
+    if ob is not None and MOD_BORDADO in ob.modifiers:
+        mod = ob.modifiers[MOD_BORDADO]
+        if mod.node_group is not None:
+            _fijar_entradas(mod, mod.node_group, {"Grosor costura": self.grosor_costura / 1000.0})
 
 
 class CojinAjustes(PropertyGroup):
@@ -751,19 +855,21 @@ class CojinAjustes(PropertyGroup):
     grosor: FloatProperty(name="Grosor (cm)", default=18.0, min=2.0, max=60.0)
     grosor_costura: FloatProperty(
         name="Costura borde (mm)",
-        default=2.5,
+        default=0.0,
         min=0.0,
         max=15.0,
-        description="Radio del cordón de costura en el borde (0 para costura plana)",
+        update=_actualizar_costura,
+        description="0 = costura plana sin ribete; sube el valor si quieres cordón en el borde",
     )
     tipo_lana: EnumProperty(
         name="Tipo de lana",
-        description="Calibre de la hebra según el tamaño objetivo de la cruz (0,3 cm fina / 0,5 cm gruesa)",
+        description="Calibre de la hebra según el tamaño objetivo de la cruz",
         items=[
-            ('FINA', "Lana fina (cruz ~0,3 cm)", "Hebra fina (~1,5 mm) para cruces de 0,3 cm (3 mm)"),
-            ('GRUESA', "Lana gruesa (cruz ~0,5 cm)", "Hebra gruesa (~2,7 mm) para cruces de 0,5 cm (5 mm)"),
+            ('EXTRA_FINA', "Extra fina / macro (~0,20 cm)", "Hebra fina para cruces de ~0,20 cm (2 mm) y primeros planos"),
+            ('FINA', "Lana fina (~0,30 cm)", "Hebra tupida para cruces de ~0,30 cm (3 mm)"),
+            ('GRUESA', "Lana gruesa (~0,50 cm)", "Hebra gruesa para cruces de ~0,50 cm (5 mm)"),
         ],
-        default='FINA',
+        default='EXTRA_FINA',
         update=_actualizar_tipo_lana,
     )
     imagen: PointerProperty(name="Patrón", type=Image)
@@ -858,7 +964,7 @@ class COJIN_PT_panel(Panel):
         columna.prop(ajustes, "grosor_costura")
 
         self.layout.prop(ajustes, "tipo_lana")
-        objetivo_mm = PUNTADA_FINA_MM if ajustes.tipo_lana == 'FINA' else PUNTADA_GRUESA_MM
+        objetivo_mm = _objetivo_mm(ajustes.tipo_lana)
         ideal_w = max(1, round((ajustes.ancho * 10.0) / objetivo_mm))
         ideal_h = max(1, round((ajustes.alto * 10.0) / objetivo_mm))
         self.layout.label(text=f"Patrón ideal ({_cm(objetivo_mm)} cm): {ideal_w} × {ideal_h} px", icon='GRID')
@@ -888,11 +994,9 @@ class COJIN_PT_panel(Panel):
             mm = tamano_puntada_mm(ajustes.ancho, ajustes.alto, imagen.size[0], imagen.size[1])
             if mm < PUNTADA_MINIMA_MM:
                 puntada_valida = False
-                self.layout.label(text=f"Cruz: {_cm(mm)} cm (mínimo 0,30 cm)", icon='ERROR')
+                self.layout.label(text=f"Cruz: {_cm(mm)} cm (mínimo 0,15 cm)", icon='ERROR')
             else:
                 self.layout.label(text=f"Cruz: {_cm(mm)} cm ({_mm(mm)} mm) · {imagen.size[0]}×{imagen.size[1]}")
-                if mm > 5.5:
-                    self.layout.label(text="Cruz > 0,5 cm: usa más píxeles para punto fino", icon='INFO')
 
         fila_crear = self.layout.row()
         fila_crear.enabled = puntada_valida
